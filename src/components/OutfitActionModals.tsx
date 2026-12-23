@@ -32,6 +32,12 @@ const FEMALE_OUTFIT_ITEM_IDS = new Set([
 ]);
 
 function isFemaleOutfit(itemIds: string[], items: WardrobeItem[], title: string): boolean {
+  if (/women|high-waist|breezy linen|moto jacket & blue/i.test(title)) {
+    return true;
+  }
+  if (/camel overcoat & charcoal|moto leather & boots|terracotta|riviera|sandstone|selvedge weekend/i.test(title)) {
+    return false;
+  }
   if (items.some((i) => i.category === 'Dresses' || FEMALE_OUTFIT_ITEM_IDS.has(i.id))) {
     return true;
   }
@@ -57,7 +63,36 @@ function resolveWornLookbookPhoto(
     }
   }
 
-  // 2. Traditional & curated wardrobe looks
+  // 2. Curated Outfits screen titles
+  if (/women camel coat/i.test(title)) {
+    return { photo: '/assets/winter-banner.jpg', categoryLabel: 'WORK & OFFICE' };
+  }
+  if (/moto jacket & blue denim/i.test(title)) {
+    return { photo: '/assets/discover/concert-2.jpg', categoryLabel: 'EVENING & DINNER' };
+  }
+  if (/breezy linen/i.test(title)) {
+    return { photo: '/assets/discover/casual-1.jpg', categoryLabel: 'SMART CASUAL' };
+  }
+  if (/terracotta knit/i.test(title)) {
+    return { photo: '/assets/discover/casual-2.jpg', categoryLabel: 'SMART CASUAL' };
+  }
+  if (/riviera linen/i.test(title)) {
+    return { photo: '/assets/discover/casual-1.jpg', categoryLabel: 'SMART CASUAL' };
+  }
+  if (/camel overcoat & charcoal/i.test(title)) {
+    return { photo: '/assets/discover/winter-1.jpg', categoryLabel: 'WORK & OFFICE' };
+  }
+  if (/sandstone kurta/i.test(title)) {
+    return { photo: '/assets/tryon-evening-kurta.jpg', categoryLabel: 'FESTIVE & ETHNIC' };
+  }
+  if (/moto leather & boots/i.test(title)) {
+    return { photo: '/assets/discover/concert-1.jpg', categoryLabel: 'EVENING & DINNER' };
+  }
+  if (/selvedge weekend/i.test(title)) {
+    return { photo: '/assets/discover/casual-4.jpg', categoryLabel: 'WEEKEND & TRAVEL' };
+  }
+
+  // 3. Traditional & curated wardrobe looks
   const idSet = new Set(itemIds);
   if (idSet.has('w-lehenga') || /lehenga/i.test(title)) {
     return { photo: '/assets/tryon-blush-lehenga.jpg', categoryLabel: 'FESTIVE & ETHNIC' };

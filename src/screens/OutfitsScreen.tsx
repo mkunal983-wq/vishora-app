@@ -2,6 +2,7 @@ import React, { useMemo, useState } from 'react';
 import { BottomNav } from '../components/BottomNav';
 import { OutfitFlatlayBoard } from '../components/OutfitFlatlayBoard';
 import { useApp } from '../context/AppContext';
+import { DISCOVER_SHOWCASE_ITEMS } from '../data/discoverCollections';
 import { OutfitCombination, OutfitStyle, WardrobeItem } from '../types';
 import { buildOutfitCombinations } from '../utils/outfitGenerator';
 
@@ -25,6 +26,7 @@ export const OutfitsScreen: React.FC = () => {
   } = useApp();
 
   const [styleFilter, setStyleFilter] = useState<'All' | OutfitStyle>('All');
+  const [genderFilter, setGenderFilter] = useState<'All' | 'Men' | 'Women'>('All');
   const [showBuilder, setShowBuilder] = useState(false);
   const [editingCombo, setEditingCombo] = useState<OutfitCombination | null>(null);
 
@@ -46,7 +48,10 @@ export const OutfitsScreen: React.FC = () => {
   const [pickShoeId, setPickShoeId] = useState(shoes[0]?.id ?? '');
   const [pickAccIds, setPickAccIds] = useState<string[]>(accessories[0] ? [accessories[0].id] : []);
 
-  const byId = useMemo(() => new Map(state.wardrobe.map((w) => [w.id, w])), [state.wardrobe]);
+  const byId = useMemo(
+    () => new Map([...DISCOVER_SHOWCASE_ITEMS, ...state.wardrobe].map((w) => [w.id, w])),
+    [state.wardrobe]
+  );
 
   const allCombos = useMemo(
     () =>
@@ -58,7 +63,11 @@ export const OutfitsScreen: React.FC = () => {
     [state.wardrobe, state.profile.preferredStyles, state.customOutfits]
   );
 
-  const visibleCombos = allCombos.filter((c) => styleFilter === 'All' || c.style === styleFilter);
+  const visibleCombos = allCombos.filter((c) => {
+    const styleOk = styleFilter === 'All' || c.style === styleFilter;
+    const genderOk = genderFilter === 'All' || !c.gender || c.gender === genderFilter;
+    return styleOk && genderOk;
+  });
 
   const openBuilderFromCombo = (combo?: OutfitCombination) => {
     if (combo) {
@@ -146,10 +155,36 @@ export const OutfitsScreen: React.FC = () => {
           </button>
         </header>
 
+        {/* Men / Women Audience Toggle + Occasion Filter Chips */}
+        <div style={{ margin: '16px 20px 0', display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 6, background: 'rgba(38, 29, 25, 0.55)', padding: 4, borderRadius: 16 }}>
+          {(['All', 'Men', 'Women'] as const).map((g) => {
+            const on = g === genderFilter;
+            return (
+              <button
+                key={g}
+                type="button"
+                onClick={() => setGenderFilter(g)}
+                className={on ? 'v-btn-champagne' : undefined}
+                style={{
+                  minHeight: 34,
+                  border: 'none',
+                  borderRadius: 12,
+                  background: on ? undefined : 'transparent',
+                  color: on ? '#201915' : '#EFE7E0',
+                  fontSize: 12,
+                  fontWeight: 600,
+                }}
+              >
+                {g === 'All' ? 'All Looks' : g}
+              </button>
+            );
+          })}
+        </div>
+
         {/* Occasion Filter Chips */}
         <div
           style={{
-            margin: '20px 0 0',
+            margin: '12px 0 0',
             padding: '0 20px',
             display: 'flex',
             gap: 8,

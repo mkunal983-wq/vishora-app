@@ -31,6 +31,7 @@ export interface OutfitCombination {
   id: string;
   title: string;
   style: OutfitStyle;
+  gender?: 'Men' | 'Women';
   note: string;
   itemIds: string[]; // [topId, bottomId, shoesId, ...accessoryIds]
   isCustom?: boolean;

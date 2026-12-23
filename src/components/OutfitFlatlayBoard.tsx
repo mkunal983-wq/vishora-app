@@ -114,17 +114,17 @@ export const OutfitFlatlayBoard: React.FC<OutfitFlatlayBoardProps> = ({
         </div>
       )}
 
-      {/* Bottom garment anchored behind the top hem */}
+      {/* Bottom garment anchored behind the top hem on right-center editorial axis */}
       {bottomItem && (
         <div
           onClick={onItemClick ? () => onItemClick(bottomItem) : undefined}
           title={bottomItem.name}
           style={{
             position: 'absolute',
-            left: hasAcc ? '11%' : '21%',
-            width: '58%',
+            right: hasAcc ? '3%' : '18%',
+            width: '62%',
             top: topItem ? '38%' : '8%',
-            height: topItem ? '56%' : '84%',
+            height: topItem ? '58%' : '84%',
             zIndex: 2,
             cursor: onItemClick ? 'pointer' : 'default',
           }}
@@ -138,15 +138,15 @@ export const OutfitFlatlayBoard: React.FC<OutfitFlatlayBoardProps> = ({
         </div>
       )}
 
-      {/* Top garment draped naturally over waistband */}
+      {/* Top garment draped slightly above & over trouser waistband */}
       {topItem && (
         <div
           onClick={onItemClick ? () => onItemClick(topItem) : undefined}
           title={topItem.name}
           style={{
             position: 'absolute',
-            left: hasAcc ? '8%' : '18%',
-            width: '64%',
+            right: hasAcc ? '2%' : '16%',
+            width: '66%',
             top: '2%',
             height: bottomItem ? '44%' : '86%',
             zIndex: 3,
@@ -162,16 +162,16 @@ export const OutfitFlatlayBoard: React.FC<OutfitFlatlayBoardProps> = ({
         </div>
       )}
 
-      {/* Shoes overlapping bottom-left near the trouser hem */}
+      {/* Shoes neatly anchored bottom-left beside trousers (editorial flatlay style) */}
       {shoeItem && (
         <div
           onClick={onItemClick ? () => onItemClick(shoeItem) : undefined}
           title={shoeItem.name}
           style={{
             position: 'absolute',
-            left: hasAcc ? '4%' : '11%',
-            bottom: '1%',
-            width: '40%',
+            left: '3%',
+            bottom: '2%',
+            width: '36%',
             height: '28%',
             zIndex: 4,
             cursor: onItemClick ? 'pointer' : 'default',
@@ -186,15 +186,15 @@ export const OutfitFlatlayBoard: React.FC<OutfitFlatlayBoardProps> = ({
         </div>
       )}
 
-      {/* Accessory / accessories tucked cleanly beside the right side of the look */}
+      {/* Accessories stacked cleanly down left column (sunglasses, watch, belt) */}
       {hasAcc && (
         <div
           style={{
             position: 'absolute',
-            right: '3%',
-            top: accessories.length === 1 ? '44%' : '30%',
+            left: '3%',
+            top: accessories.length === 1 ? '36%' : '22%',
             width: '30%',
-            height: accessories.length === 1 ? '28%' : '48%',
+            height: accessories.length === 1 ? '26%' : '45%',
             zIndex: 4,
             display: 'flex',
             flexDirection: 'column',
