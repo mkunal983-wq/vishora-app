@@ -6,6 +6,30 @@ import { WardrobeItem } from '../types';
 import { computeBodyMeasurements } from '../utils/fitEngine';
 import { resolveCutoutImage } from './OutfitFlatlayBoard';
 
+type TryOnBackdropMode = 'male' | 'female' | 'custom' | 'camera';
+
+const CUSTOM_TRYON_PHOTO_KEY = 'vishora_tryon_photo_v1';
+
+const FEMALE_OUTFIT_ITEM_IDS = new Set([
+  'w-saree',
+  'w-lehenga',
+  'w-anarkali',
+  'w-juttis',
+  'd-camel-coat',
+  'd-leather-jacket',
+  'd-chelsea-boots',
+]);
+
+function inferDefaultModelMode(items: WardrobeItem[], title: string): 'male' | 'female' {
+  if (items.some((i) => i.category === 'Dresses' || FEMALE_OUTFIT_ITEM_IDS.has(i.id))) {
+    return 'female';
+  }
+  if (/saree|lehenga|anarkali|festive|girl|women|winter/i.test(title)) {
+    return 'female';
+  }
+  return 'male';
+}
+
 const TryOnSprite: React.FC<{
   item: WardrobeItem;
   style: React.CSSProperties;
@@ -24,6 +48,7 @@ const TryOnSprite: React.FC<{
       style={{
         objectFit: 'contain',
         mixBlendMode: isTransparentCutout ? 'normal' : 'multiply',
+        filter: isTransparentCutout ? 'drop-shadow(0 6px 14px rgba(24, 18, 14, 0.22))' : undefined,
         ...style,
       }}
     />
@@ -41,15 +66,26 @@ export const OutfitActionModals: React.FC = () => {
     openAddToCalendar,
     assignOutfitToDay,
     wearOutfitCombo,
+    showToast,
   } = useApp();
 
-  const [cameraOn, setCameraOn] = useState(false);
+  const [tryOnMode, setTryOnMode] = useState<TryOnBackdropMode>('male');
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [customPhoto, setCustomPhoto] = useState<string | null>(() => {
+    try {
+      return localStorage.getItem(CUSTOM_TRYON_PHOTO_KEY);
+    } catch {
+      return null;
+    }
+  });
   const videoRef = useRef<HTMLVideoElement | null>(null);
+  const photoInputRef = useRef<HTMLInputElement | null>(null);
+
+  const byId = new Map([...DISCOVER_SHOWCASE_ITEMS, ...state.wardrobe].map((w) => [w.id, w]));
 
   useEffect(() => {
     let stream: MediaStream | null = null;
-    if (tryOnTarget && cameraOn) {
+    if (tryOnTarget && tryOnMode === 'camera') {
       setCameraError(null);
       if (navigator.mediaDevices?.getUserMedia) {
         navigator.mediaDevices
@@ -61,12 +97,12 @@ export const OutfitActionModals: React.FC = () => {
             }
           })
           .catch(() => {
-            setCameraError('Camera unavailable — showing studio body silhouette.');
-            setCameraOn(false);
+            setCameraError('Camera unavailable — showing studio model photo.');
+            setTryOnMode('male');
           });
       } else {
         setCameraError('Camera not supported in this browser.');
-        setCameraOn(false);
+        setTryOnMode('male');
       }
     }
     return () => {
@@ -74,16 +110,39 @@ export const OutfitActionModals: React.FC = () => {
         stream.getTracks().forEach((t) => t.stop());
       }
     };
-  }, [tryOnTarget, cameraOn]);
+  }, [tryOnTarget, tryOnMode]);
 
   useEffect(() => {
     if (!tryOnTarget) {
-      setCameraOn(false);
       setCameraError(null);
+      return;
     }
+    const items = tryOnTarget.itemIds
+      .map((id) => byId.get(id))
+      .filter((x): x is WardrobeItem => Boolean(x));
+    setTryOnMode(inferDefaultModelMode(items, tryOnTarget.title));
   }, [tryOnTarget]);
 
-  const byId = new Map([...DISCOVER_SHOWCASE_ITEMS, ...state.wardrobe].map((w) => [w.id, w]));
+  const handleUploadCustomPhoto = (e: React.ChangeEvent<HTMLInputElement>) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      const dataUrl = typeof reader.result === 'string' ? reader.result : null;
+      if (!dataUrl) return;
+      setCustomPhoto(dataUrl);
+      try {
+        localStorage.setItem(CUSTOM_TRYON_PHOTO_KEY, dataUrl);
+      } catch {
+        // Ignore storage quota issues for large custom portraits
+      }
+      setTryOnMode('custom');
+      showToast('Your photo is ready for try-on');
+    };
+    reader.readAsDataURL(file);
+    e.target.value = '';
+  };
+
   const body = computeBodyMeasurements(state.profile);
 
   const renderTryOn = () => {
@@ -106,9 +165,74 @@ export const OutfitActionModals: React.FC = () => {
         ? 0.93
         : 1;
 
+    const studioModelSrc =
+      tryOnMode === 'female' ? '/assets/tryon-model-female.jpg' : '/assets/tryon-model-male.jpg';
+
+    const modeTabs: Array<{ id: TryOnBackdropMode; label: string }> = [
+      { id: 'male', label: 'Man' },
+      { id: 'female', label: 'Woman' },
+      { id: 'custom', label: 'My Photo' },
+      { id: 'camera', label: 'Camera' },
+    ];
+
+    const garmentOverlays = (
+      <>
+        {dress && (
+          <TryOnSprite
+            item={dress}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '21%',
+              width: `${Math.round(52 * shoulderScale)}%`,
+              height: '68%',
+              transform: 'translateX(-50%)',
+              zIndex: 3,
+            }}
+          />
+        )}
+        {top && (
+          <TryOnSprite
+            item={top}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '20.5%',
+              width: `${Math.round(45 * shoulderScale)}%`,
+              height: '33%',
+              transform: 'translateX(-50%)',
+              zIndex: 3,
+            }}
+          />
+        )}
+        {bottom && (
+          <TryOnSprite
+            item={bottom}
+            style={{
+              position: 'absolute',
+              left: '50%',
+              top: '48.5%',
+              width: `${Math.round(35 * shoulderScale)}%`,
+              height: '40%',
+              transform: 'translateX(-50%)',
+              zIndex: 2,
+            }}
+          />
+        )}
+      </>
+    );
+
     return (
       <div className="v-sheet-backdrop" onClick={closeTryOn}>
-        <div className="v-sheet" style={{ maxHeight: '90%' }} onClick={(e) => e.stopPropagation()}>
+        <div className="v-sheet" style={{ maxHeight: '92%' }} onClick={(e) => e.stopPropagation()}>
+          <input
+            ref={photoInputRef}
+            type="file"
+            accept="image/*"
+            onChange={handleUploadCustomPhoto}
+            style={{ display: 'none' }}
+          />
+
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
             <div>
               <h2 style={{ margin: 0, fontFamily: 'var(--font-serif)', fontSize: 25, fontWeight: 600 }}>
@@ -128,50 +252,46 @@ export const OutfitActionModals: React.FC = () => {
             </button>
           </div>
 
-          {/* Mode toggle: Studio Body Silhouette vs Live Camera Mirror */}
+          {/* Model & Photo switcher: Man, Woman, My Photo, Camera */}
           <div
             style={{
               padding: 4,
               borderRadius: 16,
               background: '#EFE7E0',
               display: 'grid',
-              gridTemplateColumns: '1fr 1fr',
+              gridTemplateColumns: 'repeat(4, 1fr)',
               gap: 4,
               marginBottom: 12,
             }}
           >
-            <button
-              type="button"
-              onClick={() => setCameraOn(false)}
-              className={!cameraOn ? 'v-btn-dark' : undefined}
-              style={{
-                minHeight: 36,
-                border: 'none',
-                borderRadius: 12,
-                background: !cameraOn ? undefined : 'transparent',
-                color: !cameraOn ? '#FFFFFF' : '#5A4C44',
-                fontSize: 12,
-                fontWeight: 600,
-              }}
-            >
-              Body Silhouette
-            </button>
-            <button
-              type="button"
-              onClick={() => setCameraOn(true)}
-              className={cameraOn ? 'v-btn-dark' : undefined}
-              style={{
-                minHeight: 36,
-                border: 'none',
-                borderRadius: 12,
-                background: cameraOn ? undefined : 'transparent',
-                color: cameraOn ? '#FFFFFF' : '#5A4C44',
-                fontSize: 12,
-                fontWeight: 600,
-              }}
-            >
-              Camera Mirror
-            </button>
+            {modeTabs.map((tab) => {
+              const active = tryOnMode === tab.id;
+              return (
+                <button
+                  key={tab.id}
+                  type="button"
+                  onClick={() => {
+                    if (tab.id === 'custom' && !customPhoto) {
+                      photoInputRef.current?.click();
+                      return;
+                    }
+                    setTryOnMode(tab.id);
+                  }}
+                  className={active ? 'v-btn-dark' : undefined}
+                  style={{
+                    minHeight: 34,
+                    border: 'none',
+                    borderRadius: 12,
+                    background: active ? undefined : 'transparent',
+                    color: active ? '#FFFFFF' : '#5A4C44',
+                    fontSize: 11.5,
+                    fontWeight: 600,
+                  }}
+                >
+                  {tab.label}
+                </button>
+              );
+            })}
           </div>
 
           {cameraError && (
@@ -184,95 +304,101 @@ export const OutfitActionModals: React.FC = () => {
           <div
             style={{
               position: 'relative',
-              height: 310,
+              height: 360,
               borderRadius: 22,
               overflow: 'hidden',
-              background: cameraOn
-                ? '#130E0B'
-                : 'radial-gradient(circle at 50% 30%, #FFFFFF 0%, #F2E7DC 70%, #E5D4C5 100%)',
-              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.8)',
+              background: tryOnMode === 'camera' ? '#130E0B' : '#EFE3D6',
+              boxShadow: 'inset 0 1px 0 rgba(255,255,255,0.75)',
               marginBottom: 12,
+              display: 'flex',
+              justifyContent: 'center',
+              alignItems: 'center',
             }}
           >
-            {cameraOn ? (
-              <video
-                ref={videoRef}
-                autoPlay
-                playsInline
-                muted
-                style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }}
-              />
+            {tryOnMode === 'camera' ? (
+              <>
+                <video
+                  ref={videoRef}
+                  autoPlay
+                  playsInline
+                  muted
+                  style={{ position: 'absolute', inset: 0, width: '100%', height: '100%', objectFit: 'cover', transform: 'scaleX(-1)' }}
+                />
+                <div style={{ position: 'relative', width: 270, height: '100%', zIndex: 2 }}>
+                  {garmentOverlays}
+                </div>
+              </>
+            ) : tryOnMode === 'custom' && customPhoto ? (
+              <>
+                <img
+                  src={customPhoto}
+                  alt="Your try-on photo"
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    objectPosition: 'center top',
+                  }}
+                />
+                <div style={{ position: 'relative', width: 270, height: '100%', zIndex: 2 }}>
+                  {garmentOverlays}
+                </div>
+                <button
+                  type="button"
+                  onClick={() => photoInputRef.current?.click()}
+                  style={{
+                    position: 'absolute',
+                    top: 10,
+                    right: 10,
+                    zIndex: 6,
+                    border: 'none',
+                    borderRadius: 14,
+                    background: 'rgba(38, 29, 25, 0.78)',
+                    color: '#FAF5F0',
+                    fontSize: 11,
+                    fontWeight: 600,
+                    padding: '6px 10px',
+                  }}
+                >
+                  Change photo
+                </button>
+              </>
             ) : (
-              /* Stylized anatomical mannequin outline scaled to user's body shape */
-              <svg
-                aria-hidden="true"
-                viewBox="0 0 200 300"
+              /* Real studio model photo with centered 3:4 proportions for accurate garment draping */
+              <div
                 style={{
-                  position: 'absolute',
-                  inset: 0,
-                  width: '100%',
+                  position: 'relative',
                   height: '100%',
-                  opacity: 0.22,
-                  transform: `scaleX(${shoulderScale})`,
+                  width: 270,
+                  flexShrink: 0,
                 }}
               >
-                <circle cx="100" cy="30" r="16" fill="#5E4B40" />
-                <path
-                  d="M74 52 Q100 46 126 52 L142 128 L128 132 L122 86 L120 155 L124 275 L106 275 L100 175 L94 275 L76 275 L80 155 L78 86 L72 132 L58 128 Z"
-                  fill="#5E4B40"
+                <img
+                  src={studioModelSrc}
+                  alt={tryOnMode === 'female' ? 'Female try-on studio model' : 'Male try-on studio model'}
+                  style={{
+                    position: 'absolute',
+                    inset: 0,
+                    width: '100%',
+                    height: '100%',
+                    objectFit: 'cover',
+                    objectPosition: 'center center',
+                    display: 'block',
+                  }}
                 />
-              </svg>
+                {garmentOverlays}
+              </div>
             )}
 
-            {/* Draped garments */}
-            {dress && (
-              <TryOnSprite
-                item={dress}
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: 38,
-                  width: Math.round(164 * shoulderScale),
-                  height: 242,
-                  transform: 'translateX(-50%)',
-                  zIndex: 3,
-                }}
-              />
-            )}
-            {top && (
-              <TryOnSprite
-                item={top}
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: 42,
-                  width: Math.round(138 * shoulderScale),
-                  height: 132,
-                  transform: 'translateX(-50%)',
-                  zIndex: 3,
-                }}
-              />
-            )}
-            {bottom && (
-              <TryOnSprite
-                item={bottom}
-                style={{
-                  position: 'absolute',
-                  left: '50%',
-                  top: 138,
-                  width: 118,
-                  height: 146,
-                  transform: 'translateX(-50%)',
-                  zIndex: 2,
-                }}
-              />
-            )}
+            {/* Footwear & accessories neatly arranged on studio side margins */}
             {shoes && (
               <TryOnSprite
                 item={shoes}
                 style={{
                   position: 'absolute',
-                  right: 16,
+                  right: 12,
                   bottom: 14,
                   width: 72,
                   height: 62,
@@ -286,10 +412,10 @@ export const OutfitActionModals: React.FC = () => {
                 item={acc}
                 style={{
                   position: 'absolute',
-                  left: 16,
-                  top: 76 + i * 74,
-                  width: 58,
-                  height: 58,
+                  left: 12,
+                  top: 72 + i * 74,
+                  width: 56,
+                  height: 56,
                   zIndex: 4,
                 }}
               />
