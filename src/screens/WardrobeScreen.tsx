@@ -3,7 +3,7 @@ import { BottomNav } from '../components/BottomNav';
 import { WardrobeAddModal } from '../components/WardrobeAddModal';
 import { useApp } from '../context/AppContext';
 import { WardrobeCategory, WardrobeItem } from '../types';
-import { removeBackgroundFromImage } from '../utils/bgRemover';
+import { extractClothingOnHanger } from '../utils/bgRemover';
 
 export const WardrobeScreen: React.FC = () => {
   const {
@@ -35,7 +35,7 @@ export const WardrobeScreen: React.FC = () => {
     setItemBgWarning(undefined);
     try {
       const source = item.originalImg ?? item.img;
-      const res = await removeBackgroundFromImage(source);
+      const res = await extractClothingOnHanger(source, item.category);
       updateWardrobeItem(item.id, {
         originalImg: source,
         img: res.cutoutDataUrl,
@@ -43,7 +43,7 @@ export const WardrobeScreen: React.FC = () => {
       });
       setItemBgWarning(res.warning);
       if (res.quality === 'clean') {
-        showToast('Background removed');
+        showToast('Extracted cloth onto hanger');
       }
     } catch {
       showToast('Could not process photo');
@@ -342,7 +342,7 @@ export const WardrobeScreen: React.FC = () => {
                         fontWeight: 700,
                       }}
                     >
-                      {processingItemBg ? 'Cutting out…' : 'Remove background'}
+                      {processingItemBg ? 'Extracting…' : 'Remove bg & hang'}
                     </button>
                   ) : (
                     <button

@@ -1,9 +1,12 @@
+import { WardrobeCategory } from '../types';
+
 export interface BgRemovalResult {
   cutoutDataUrl: string;
   originalUrl: string;
   quality: 'clean' | 'low-contrast';
   warning?: string;
   foregroundRatio: number;
+  extractedPersonCloth?: boolean;
 }
 
 function loadImage(src: string): Promise<HTMLImageElement> {
@@ -22,21 +25,39 @@ function colorDist(r1: number, g1: number, b1: number, r2: number, g2: number, b
   const dr = r1 - r2;
   const dg = g1 - g2;
   const db = b1 - b2;
-  // Weighted perceptual RGB distance (slightly higher weight on chroma difference vs pure luma shadow)
   return Math.sqrt(dr * dr * 0.3 + dg * dg * 0.59 + db * db * 0.11) * 1.73;
 }
 
 /**
- * Performs on-device background removal via HTML5 Canvas:
- * 1. Estimates background color from image borders/corners.
- * 2. Runs a border-seeded region-growing flood-fill with gradient edge stopping.
- * 3. Removes thin top studio rail artifacts and applies 1px alpha feathering.
- * 4. Checks foreground/background contrast (flags white-on-white / light-on-light).
+ * YCbCr + RGB heuristic tuned across light-to-deep skin tones to detect exposed face/neck/arms/legs.
  */
-export async function removeBackgroundFromImage(src: string): Promise<BgRemovalResult> {
+function isSkinTone(r: number, g: number, b: number): boolean {
+  if (r < 68 || g < 36 || b < 20) return false;
+  if (!(r > g && r > b)) return false;
+  if (r - Math.min(g, b) < 14) return false;
+  if (Math.abs(r - g) < 8) return false;
+  const cb = 128 - 0.168736 * r - 0.331264 * g + 0.5 * b;
+  const cr = 128 + 0.5 * r - 0.418688 * g - 0.081312 * b;
+  return cb >= 76 && cb <= 129 && cr >= 132 && cr <= 176;
+}
+
+interface SegmentedCanvas {
+  canvas: HTMLCanvasElement;
+  ctx: CanvasRenderingContext2D;
+  imageData: ImageData;
+  isBg: Uint8Array;
+  w: number;
+  h: number;
+  bgR: number;
+  bgG: number;
+  bgB: number;
+  bgLuma: number;
+}
+
+async function segmentForegroundFromBackground(src: string): Promise<SegmentedCanvas> {
   const img = await loadImage(src);
 
-  const maxDim = 420;
+  const maxDim = 440;
   const scale = Math.min(1, maxDim / Math.max(img.naturalWidth || 400, img.naturalHeight || 500));
   const w = Math.max(60, Math.round((img.naturalWidth || 400) * scale));
   const h = Math.max(60, Math.round((img.naturalHeight || 500) * scale));
@@ -51,7 +72,6 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
   const imageData = ctx.getImageData(0, 0, w, h);
   const data = imageData.data;
 
-  // 1. Sample background pixels from left/right/bottom margins (skipping top 9% where horizontal rail can appear)
   const samplesR: number[] = [];
   const samplesG: number[] = [];
   const samplesB: number[] = [];
@@ -88,10 +108,8 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
   const q3 = Math.floor(samplesR.length * 0.75);
   const bgSpread =
     ((samplesR[q3] - samplesR[q1]) + (samplesG[q3] - samplesG[q1]) + (samplesB[q3] - samplesB[q1])) / 3;
-
   const bgLuma = 0.299 * bgR + 0.587 * bgG + 0.114 * bgB;
 
-  // 2. Detect thin horizontal studio rail in top 8% of frame so flood-fill can pass cleanly
   const isRailRow = new Uint8Array(h);
   const topLimit = Math.floor(h * 0.085);
   for (let y = 0; y < topLimit; y++) {
@@ -101,12 +119,9 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
       const luma = 0.299 * data[idx] + 0.587 * data[idx + 1] + 0.114 * data[idx + 2];
       if (luma < 85) darkCount++;
     }
-    if (darkCount > w * 0.72) {
-      isRailRow[y] = 1;
-    }
+    if (darkCount > w * 0.72) isRailRow[y] = 1;
   }
 
-  // 3. Border-seeded BFS segmentation
   const total = w * h;
   const isBg = new Uint8Array(total);
   const visited = new Uint8Array(total);
@@ -114,7 +129,6 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
   let head = 0;
   let tail = 0;
 
-  // Tighter threshold for light-on-light images, generous enough for studio wall shadows
   const maxBgDist = Math.max(26, Math.min(46, 28 + bgSpread * 1.15));
   const maxStepDist = 17;
 
@@ -137,7 +151,6 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
   for (let y = 0; y < h; y++) {
     trySeed(0, y);
     trySeed(w - 1, y);
-    // Also seed just below top rail so top background clears cleanly
     if (y === topLimit) {
       for (let x = 0; x < w; x += 4) trySeed(x, y);
     }
@@ -176,8 +189,6 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
 
       const dBg = colorDist(nr, ng, nb, bgR, bgG, bgB);
       const dStep = colorDist(nr, ng, nb, pr, pg, pb);
-
-      // Also check chroma similarity for wall shadows (neutral grey/beige shading)
       const chromaBg = Math.max(Math.abs(nr - ng), Math.abs(ng - nb), Math.abs(nr - nb));
       const bgChroma = Math.max(Math.abs(bgR - bgG), Math.abs(bgG - bgB), Math.abs(bgR - bgB));
       const shadowOk = dBg <= maxBgDist * 1.25 && Math.abs(chromaBg - bgChroma) < 14;
@@ -190,16 +201,25 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
     }
   }
 
-  // Clear isolated top rail hook pixels above the rail row
   for (let y = 0; y < topLimit + 2; y++) {
     for (let x = 0; x < w; x++) {
-      if (isRailRow[y]) {
-        isBg[y * w + x] = 1;
-      }
+      if (isRailRow[y]) isBg[y * w + x] = 1;
     }
   }
 
-  // 4. Write alpha channel with 1px edge feathering and gather foreground contrast stats
+  return { canvas, ctx, imageData, isBg, w, h, bgR, bgG, bgB, bgLuma };
+}
+
+function finalizeAlphaAndBounds(seg: SegmentedCanvas): {
+  minX: number;
+  minY: number;
+  maxX: number;
+  maxY: number;
+  fgCount: number;
+  avgFgDist: number;
+} {
+  const { ctx, imageData, isBg, w, h, bgR, bgG, bgB } = seg;
+  const data = imageData.data;
   let fgCount = 0;
   let fgDistSum = 0;
   let minX = w;
@@ -214,15 +234,12 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
       if (isBg[p]) {
         data[idx + 3] = 0;
       } else {
-        // Count how many 4-neighbors are background for soft anti-aliased edge
         let bgNeighbors = 0;
         if (x > 0 && isBg[p - 1]) bgNeighbors++;
         if (x < w - 1 && isBg[p + 1]) bgNeighbors++;
         if (y > 0 && isBg[p - w]) bgNeighbors++;
         if (y < h - 1 && isBg[p + w]) bgNeighbors++;
-
-        const alpha = bgNeighbors >= 2 ? 150 : bgNeighbors === 1 ? 225 : 255;
-        data[idx + 3] = alpha;
+        data[idx + 3] = bgNeighbors >= 2 ? 150 : bgNeighbors === 1 ? 225 : 255;
 
         fgCount++;
         fgDistSum += colorDist(data[idx], data[idx + 1], data[idx + 2], bgR, bgG, bgB);
@@ -235,17 +252,29 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
   }
 
   ctx.putImageData(imageData, 0, 0);
+  return {
+    minX,
+    minY,
+    maxX,
+    maxY,
+    fgCount,
+    avgFgDist: fgCount > 0 ? fgDistSum / fgCount : 0,
+  };
+}
 
-  const foregroundRatio = fgCount / total;
-  const avgFgDist = fgCount > 0 ? fgDistSum / fgCount : 0;
+/**
+ * Standard background removal keeping full subject (used for Virtual Try-On person photos).
+ */
+export async function removeBackgroundFromImage(src: string): Promise<BgRemovalResult> {
+  const seg = await segmentForegroundFromBackground(src);
+  const { minX, minY, maxX, maxY, fgCount, avgFgDist } = finalizeAlphaAndBounds(seg);
+  const { canvas, w, h, bgLuma } = seg;
 
-  // Detect white/light garment on white/light background or failed separation
+  const foregroundRatio = fgCount / (w * h);
   const isLightOnLight = bgLuma > 195 && avgFgDist < 42;
   const isBrokenMask = foregroundRatio < 0.06 || foregroundRatio > 0.88;
-  const quality: BgRemovalResult['quality'] =
-    isLightOnLight || isBrokenMask ? 'low-contrast' : 'clean';
+  const quality: BgRemovalResult['quality'] = isLightOnLight || isBrokenMask ? 'low-contrast' : 'clean';
 
-  // 5. Render centered cutout onto a clean transparent PNG canvas
   const outCanvas = document.createElement('canvas');
   outCanvas.width = w;
   outCanvas.height = h;
@@ -259,9 +288,7 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
     const fitScale = Math.min(availW / bw, availH / bh);
     const dw = Math.round(bw * fitScale);
     const dh = Math.round(bh * fitScale);
-    const dxPos = Math.round((w - dw) / 2);
-    const dyPos = Math.round((h - dh) / 2);
-    outCtx.drawImage(canvas, minX, minY, bw, bh, dxPos, dyPos, dw, dh);
+    outCtx.drawImage(canvas, minX, minY, bw, bh, Math.round((w - dw) / 2), Math.round((h - dh) / 2), dw, dh);
   } else if (outCtx) {
     outCtx.drawImage(canvas, 0, 0);
   }
@@ -274,6 +301,262 @@ export async function removeBackgroundFromImage(src: string): Promise<BgRemovalR
     warning:
       quality === 'low-contrast'
         ? 'Light garment on a light background can blend together — check the cutout or tap Undo.'
+        : undefined,
+  };
+}
+
+/**
+ * Draws a warm oak wooden garment hanger with brushed brass hook.
+ */
+function drawWoodenTopHanger(ctx: CanvasRenderingContext2D, w: number, topY: number, spanW: number) {
+  const cx = w / 2;
+  const hookTop = Math.max(10, topY - 40);
+  const shoulderHalf = Math.min(w * 0.34, Math.max(66, spanW * 0.42));
+
+  ctx.save();
+  // Brushed brass hook
+  ctx.strokeStyle = '#9E7D4F';
+  ctx.lineWidth = 4.2;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, hookTop + 13, 11, Math.PI * 0.92, Math.PI * 2.18, false);
+  ctx.lineTo(cx, topY + 2);
+  ctx.stroke();
+
+  // Warm oak wooden hanger shoulders behind garment collar
+  const woodGrad = ctx.createLinearGradient(cx - shoulderHalf, topY, cx + shoulderHalf, topY + 34);
+  woodGrad.addColorStop(0, '#9B6F46');
+  woodGrad.addColorStop(0.5, '#C49566');
+  woodGrad.addColorStop(1, '#8A5F39');
+
+  ctx.fillStyle = woodGrad;
+  ctx.shadowColor = 'rgba(28, 19, 13, 0.24)';
+  ctx.shadowBlur = 8;
+  ctx.shadowOffsetY = 4;
+
+  ctx.beginPath();
+  ctx.moveTo(cx, topY - 2);
+  ctx.quadraticCurveTo(cx + shoulderHalf * 0.55, topY + 10, cx + shoulderHalf, topY + 36);
+  ctx.quadraticCurveTo(cx + shoulderHalf + 5, topY + 45, cx + shoulderHalf - 8, topY + 48);
+  ctx.quadraticCurveTo(cx + shoulderHalf * 0.45, topY + 24, cx, topY + 16);
+  ctx.quadraticCurveTo(cx - shoulderHalf * 0.45, topY + 24, cx - shoulderHalf + 8, topY + 48);
+  ctx.quadraticCurveTo(cx - shoulderHalf - 5, topY + 45, cx - shoulderHalf, topY + 36);
+  ctx.quadraticCurveTo(cx - shoulderHalf * 0.55, topY + 10, cx, topY - 2);
+  ctx.closePath();
+  ctx.fill();
+  ctx.restore();
+}
+
+/**
+ * Draws a warm oak clip hanger for trousers / jeans / skirts.
+ */
+function drawWoodenTrouserClipHanger(ctx: CanvasRenderingContext2D, w: number, barY: number, waistW: number) {
+  const cx = w / 2;
+  const barHalf = Math.min(w * 0.36, Math.max(76, waistW * 0.56));
+  const hookTop = Math.max(10, barY - 38);
+
+  ctx.save();
+  ctx.strokeStyle = '#9E7D4F';
+  ctx.lineWidth = 4;
+  ctx.lineCap = 'round';
+  ctx.beginPath();
+  ctx.arc(cx, hookTop + 12, 10, Math.PI * 0.92, Math.PI * 2.18, false);
+  ctx.lineTo(cx, barY);
+  ctx.stroke();
+
+  const woodGrad = ctx.createLinearGradient(cx - barHalf, barY, cx + barHalf, barY + 12);
+  woodGrad.addColorStop(0, '#9B6F46');
+  woodGrad.addColorStop(0.5, '#C49566');
+  woodGrad.addColorStop(1, '#8A5F39');
+
+  ctx.fillStyle = woodGrad;
+  ctx.shadowColor = 'rgba(28, 19, 13, 0.2)';
+  ctx.shadowBlur = 6;
+  ctx.shadowOffsetY = 3;
+  ctx.beginPath();
+  ctx.roundRect(cx - barHalf, barY, barHalf * 2, 13, 6);
+  ctx.fill();
+
+  // Left & right brass trouser clips
+  const clipOffset = Math.max(36, waistW * 0.36);
+  ctx.shadowColor = 'transparent';
+  ctx.fillStyle = '#B89668';
+  ctx.fillRect(cx - clipOffset - 5, barY + 10, 10, 18);
+  ctx.fillRect(cx + clipOffset - 5, barY + 10, 10, 18);
+  ctx.restore();
+}
+
+/**
+ * Removes background around a person, strips exposed skin/head/limbs to extract the worn garment,
+ * and mounts the extracted cloth onto a studio wooden hanger card.
+ */
+export async function extractClothingOnHanger(
+  src: string,
+  category: WardrobeCategory = 'Tops'
+): Promise<BgRemovalResult> {
+  const seg = await segmentForegroundFromBackground(src);
+  const { canvas, imageData, isBg, w, h, bgLuma } = seg;
+  const data = imageData.data;
+
+  // Measure foreground row widths and skin-tone presence to detect a person wearing clothes
+  let fgTotal = 0;
+  let skinTotal = 0;
+  let rawMinY = h;
+  let rawMaxY = 0;
+  const rowWidth = new Int32Array(h);
+  const rowSkin = new Int32Array(h);
+
+  for (let y = 0; y < h; y++) {
+    let minRowX = w;
+    let maxRowX = -1;
+    for (let x = 0; x < w; x++) {
+      const p = y * w + x;
+      if (isBg[p]) continue;
+      fgTotal++;
+      if (x < minRowX) minRowX = x;
+      if (x > maxRowX) maxRowX = x;
+      const idx = p * 4;
+      if (isSkinTone(data[idx], data[idx + 1], data[idx + 2])) {
+        skinTotal++;
+        rowSkin[y]++;
+      }
+    }
+    if (maxRowX >= minRowX) {
+      rowWidth[y] = maxRowX - minRowX + 1;
+      if (y < rawMinY) rawMinY = y;
+      if (y > rawMaxY) rawMaxY = y;
+    }
+  }
+
+  const personSpanH = Math.max(1, rawMaxY - rawMinY);
+  const skinRatio = fgTotal > 0 ? skinTotal / fgTotal : 0;
+  const topSkinPresent = rowSkin
+    .slice(rawMinY, Math.min(h, rawMinY + Math.floor(personSpanH * 0.34)))
+    .reduce((a, b) => a + b, 0);
+  const looksLikePerson = skinRatio > 0.032 || topSkinPresent > fgTotal * 0.018;
+
+  if (looksLikePerson) {
+    // 1. Detect shoulder widening below head/neck in upper 12%..38% of person span
+    const scanStart = rawMinY + Math.floor(personSpanH * 0.12);
+    const scanEnd = rawMinY + Math.floor(personSpanH * 0.4);
+    let minNeckW = w;
+    let neckY = scanStart;
+    for (let y = scanStart; y < scanEnd; y++) {
+      if (rowWidth[y] > 12 && rowWidth[y] < minNeckW) {
+        minNeckW = rowWidth[y];
+        neckY = y;
+      }
+    }
+    let shoulderY = rawMinY + Math.floor(personSpanH * 0.2);
+    for (let y = neckY; y < Math.min(h, rawMinY + Math.floor(personSpanH * 0.45)); y++) {
+      if (rowWidth[y] >= minNeckW * 1.42) {
+        shoulderY = Math.max(rawMinY, y - 3);
+        break;
+      }
+    }
+
+    // 2. Crop vertical zone by category when full-body person photo is uploaded
+    let cropTop = category === 'Bottoms' ? rawMinY + Math.floor(personSpanH * 0.45) : shoulderY;
+    let cropBottom =
+      category === 'Tops' && personSpanH > h * 0.58
+        ? rawMinY + Math.floor(personSpanH * 0.58)
+        : rawMaxY - Math.floor(personSpanH * 0.05);
+
+    if (category === 'Bottoms') {
+      cropBottom = rawMaxY - Math.floor(personSpanH * 0.07);
+    }
+    if (cropBottom <= cropTop + 20) {
+      cropTop = rawMinY;
+      cropBottom = rawMaxY;
+    }
+
+    // 3. Remove head/neck above cropTop, shoes below cropBottom, and exposed skin pixels
+    const skinMask = new Uint8Array(w * h);
+    for (let y = 0; y < h; y++) {
+      for (let x = 0; x < w; x++) {
+        const p = y * w + x;
+        if (isBg[p]) continue;
+        if (y < cropTop || y > cropBottom) {
+          isBg[p] = 1;
+          continue;
+        }
+        const idx = p * 4;
+        if (isSkinTone(data[idx], data[idx + 1], data[idx + 2])) {
+          skinMask[p] = 1;
+        }
+      }
+    }
+
+    // Dilate skin mask by 1px to clean warm skin halos along sleeves/collar
+    for (let y = 1; y < h - 1; y++) {
+      for (let x = 1; x < w - 1; x++) {
+        const p = y * w + x;
+        if (
+          skinMask[p] ||
+          skinMask[p - 1] ||
+          skinMask[p + 1] ||
+          skinMask[p - w] ||
+          skinMask[p + w]
+        ) {
+          isBg[p] = 1;
+        }
+      }
+    }
+  }
+
+  const { minX, minY, maxX, maxY, fgCount, avgFgDist } = finalizeAlphaAndBounds(seg);
+  const foregroundRatio = fgCount / (w * h);
+  const isLightOnLight = bgLuma > 195 && avgFgDist < 42;
+  const isBrokenMask = foregroundRatio < 0.04 || foregroundRatio > 0.9;
+  const quality: BgRemovalResult['quality'] = isLightOnLight || isBrokenMask ? 'low-contrast' : 'clean';
+
+  // Mount onto crisp 420x520 transparent studio hanger card
+  const outW = 420;
+  const outH = 520;
+  const outCanvas = document.createElement('canvas');
+  outCanvas.width = outW;
+  outCanvas.height = outH;
+  const outCtx = outCanvas.getContext('2d');
+
+  if (outCtx && maxX > minX && maxY > minY) {
+    const bw = maxX - minX + 1;
+    const bh = maxY - minY + 1;
+    const useHanger = category !== 'Shoes' && category !== 'Accessories';
+    const topSpace = useHanger ? 76 : 36;
+    const bottomSpace = 28;
+    const availW = outW * 0.84;
+    const availH = outH - topSpace - bottomSpace;
+    const fitScale = Math.min(availW / bw, availH / bh);
+    const dw = Math.round(bw * fitScale);
+    const dh = Math.round(bh * fitScale);
+    const dxPos = Math.round((outW - dw) / 2);
+    const dyPos = useHanger ? topSpace : Math.round((outH - dh) / 2);
+
+    if (category === 'Bottoms') {
+      drawWoodenTrouserClipHanger(outCtx, outW, dyPos - 14, dw);
+    } else if (useHanger) {
+      drawWoodenTopHanger(outCtx, outW, dyPos - 8, dw);
+    }
+
+    outCtx.save();
+    outCtx.shadowColor = 'rgba(28, 19, 13, 0.16)';
+    outCtx.shadowBlur = 12;
+    outCtx.shadowOffsetY = 6;
+    outCtx.drawImage(canvas, minX, minY, bw, bh, dxPos, dyPos, dw, dh);
+    outCtx.restore();
+  } else if (outCtx) {
+    outCtx.drawImage(canvas, 0, 0, outW, outH);
+  }
+
+  return {
+    cutoutDataUrl: outCanvas.toDataURL('image/png'),
+    originalUrl: src,
+    quality,
+    foregroundRatio,
+    extractedPersonCloth: looksLikePerson,
+    warning:
+      quality === 'low-contrast'
+        ? 'Light garment on a light background can blend together — check the hanger cutout or tap Undo.'
         : undefined,
   };
 }

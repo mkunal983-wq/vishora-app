@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import { useApp } from '../context/AppContext';
 import { WardrobeCategory } from '../types';
-import { removeBackgroundFromImage } from '../utils/bgRemover';
+import { extractClothingOnHanger } from '../utils/bgRemover';
 import { analyzeOutfitPhoto, parseShoppingReceiptText } from '../utils/outfitAnalyzer';
 
 interface PhotoPreset {
@@ -215,7 +215,7 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
       setStage('single');
       setProcessingAddBg(true);
       try {
-        const res = await removeBackgroundFromImage(dataUrl);
+        const res = await extractClothingOnHanger(dataUrl, newCat);
         setNewOriginalImg(res.originalUrl);
         setNewImg(res.cutoutDataUrl);
         setNewBgRemoved(true);
@@ -240,9 +240,9 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
           processingBg: true,
         },
       ]);
-      showToast(`Captured photo ${idx} — removing background`);
+      showToast(`Captured photo ${idx} — extracting cloth on hanger`);
       try {
-        const res = await removeBackgroundFromImage(dataUrl);
+        const res = await extractClothingOnHanger(dataUrl, 'Tops');
         setQueue((prev) =>
           prev.map((q) =>
             q.id === itemId
@@ -299,11 +299,11 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
       processingBg: true,
     }));
     setQueue((prev) => [...prev, ...created]);
-    showToast(`Selected ${files.length} ${files.length === 1 ? 'photo' : 'photos'} — removing background`);
+    showToast(`Selected ${files.length} ${files.length === 1 ? 'photo' : 'photos'} — hanging cloth`);
     e.target.value = '';
     for (const draft of created) {
       try {
-        const res = await removeBackgroundFromImage(draft.img);
+        const res = await extractClothingOnHanger(draft.img, draft.category);
         setQueue((prev) =>
           prev.map((q) =>
             q.id === draft.id
@@ -501,12 +501,12 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
     e.target.value = '';
     setProcessingAddBg(true);
     try {
-      const res = await removeBackgroundFromImage(dataUrl);
+      const res = await extractClothingOnHanger(dataUrl, newCat);
       setNewOriginalImg(res.originalUrl);
       setNewImg(res.cutoutDataUrl);
       setNewBgRemoved(true);
       setNewBgWarning(res.warning);
-      if (res.quality === 'clean') showToast('Photo uploaded & background removed');
+      if (res.quality === 'clean') showToast('Cloth extracted & placed on hanger');
     } catch {
       showToast('Photo uploaded');
     } finally {
@@ -518,14 +518,14 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
     if (processingAddBg) return;
     setProcessingAddBg(true);
     try {
-      const res = await removeBackgroundFromImage(newOriginalImg ?? newImg);
+      const res = await extractClothingOnHanger(newOriginalImg ?? newImg, newCat);
       setNewOriginalImg(res.originalUrl);
       setNewImg(res.cutoutDataUrl);
       setNewBgRemoved(true);
       setNewBgWarning(res.warning);
-      if (res.quality === 'clean') showToast('Background removed');
+      if (res.quality === 'clean') showToast('Cloth placed on hanger');
     } catch {
-      showToast('Could not remove background on this image');
+      showToast('Could not extract garment on this image');
     } finally {
       setProcessingAddBg(false);
     }
@@ -568,7 +568,7 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
     if (!target || target.processingBg) return;
     setQueue((prev) => prev.map((q) => (q.id === id ? { ...q, processingBg: true } : q)));
     try {
-      const res = await removeBackgroundFromImage(target.originalImg ?? target.img);
+      const res = await extractClothingOnHanger(target.originalImg ?? target.img, target.category);
       setQueue((prev) =>
         prev.map((q) =>
           q.id === id
@@ -1281,12 +1281,12 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
                 </div>
                 <div style={{ flex: 1, display: 'flex', flexDirection: 'column', gap: 6 }}>
                   <div style={{ fontSize: 12, fontWeight: 600, color: '#201915' }}>
-                    {newBgRemoved ? 'Cut out on a clean card' : 'Ready to cut out'}
+                    {newBgRemoved ? 'Extracted on hanger' : 'Ready for hanger cutout'}
                   </div>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                     {!newBgRemoved ? (
                       <button type="button" disabled={processingAddBg} onClick={handleRemoveSingleBg} className="v-btn-champagne" style={{ borderRadius: 14, padding: '8px 13px', fontSize: 12, fontWeight: 700 }}>
-                        {processingAddBg ? 'Removing…' : 'Remove background'}
+                        {processingAddBg ? 'Extracting…' : 'Remove bg & hang'}
                       </button>
                     ) : (
                       <button type="button" onClick={handleUndoSingleBg} style={{ border: 'none', borderRadius: 14, padding: '8px 14px', background: '#261D19', color: '#FFFFFF', fontSize: 12, fontWeight: 600 }}>
