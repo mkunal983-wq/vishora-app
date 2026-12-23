@@ -1,0 +1,492 @@
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: italic;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/cormorant-italic.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/cormorant-regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Cormorant Garamond';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/cormorant-regular.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 400;
+  font-display: swap;
+  src: url('/fonts/jakarta-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 500;
+  font-display: swap;
+  src: url('/fonts/jakarta-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 600;
+  font-display: swap;
+  src: url('/fonts/jakarta-latin.woff2') format('woff2');
+}
+
+@font-face {
+  font-family: 'Plus Jakarta Sans';
+  font-style: normal;
+  font-weight: 700;
+  font-display: swap;
+  src: url('/fonts/jakarta-latin.woff2') format('woff2');
+}
+
+:root {
+  --bg-dark: #261D19;
+  --bg-cream: #EFE7E0;
+  --ink: #201915;
+  --ink-muted: #6F6158;
+  --ink-subtle: #5A4C44;
+  --accent: #8C5B42;
+  --accent-hover: #6E4532;
+  --gold-light: #EAC7A6;
+  --danger: #8E3920;
+  --danger-bg: #F7E1D9;
+  --card-gradient: radial-gradient(130% 70% at 12% 0%, rgba(255, 255, 255, 1) 0%, rgba(255, 255, 255, 0) 60%), linear-gradient(160deg, #FFFFFF 0%, #FAF5F0 42%, #EADFD4 100%);
+  --card-shadow: inset 0 1.5px 0 #FFFFFF, inset 0 -1px 0 rgba(191, 150, 120, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.6), 0 10px 26px rgba(38, 29, 25, 0.14);
+  --soft-card-shadow: inset 0 1.5px 0 #FFFFFF, inset 0 -1px 0 rgba(191, 150, 120, 0.35), 0 0 0 1px rgba(255, 255, 255, 0.6), 0 8px 22px rgba(60, 42, 30, 0.08);
+  --btn-dark: linear-gradient(140deg, #5E4B40 0%, #2B211C 45%, #130E0B 100%);
+  --btn-dark-shadow: inset 0 1px 0 rgba(255, 230, 210, 0.35);
+  --btn-champagne: linear-gradient(135deg, #F8EEE6 0%, #E6D0C1 35%, #CFAE97 70%, #EEDDD0 100%);
+  --font-serif: 'Cormorant Garamond', 'Times New Roman', serif;
+  --font-sans: 'Plus Jakarta Sans', system-ui, -apple-system, sans-serif;
+}
+
+* {
+  box-sizing: border-box;
+  -webkit-tap-highlight-color: transparent;
+}
+
+html, body {
+  margin: 0;
+  padding: 0;
+  min-height: 100%;
+  background: #E8DFD6;
+  color: var(--ink);
+  font-family: var(--font-sans);
+}
+
+a {
+  color: var(--accent);
+}
+a:hover {
+  color: var(--accent-hover);
+}
+
+button {
+  font: inherit;
+  cursor: pointer;
+}
+
+input, select, textarea {
+  font: inherit;
+}
+
+input::placeholder {
+  color: #7A6C62;
+}
+
+input[type='radio'] {
+  width: 20px;
+  height: 20px;
+  margin: 0;
+  accent-color: #261D19;
+}
+
+/* Desktop phone presentation shell */
+.app-stage {
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+  background: radial-gradient(circle at 30% 20%, #F5EFE9 0%, #E3D7CB 60%, #D3C3B4 100%);
+}
+
+.phone-frame {
+  position: relative;
+  width: 390px;
+  height: 844px;
+  max-height: calc(100vh - 40px);
+  border-radius: 40px;
+  overflow: hidden;
+  background: var(--bg-cream);
+  box-shadow: 0 28px 70px rgba(38, 29, 25, 0.28), 0 0 0 10px #1C1411, 0 0 0 12px rgba(234, 199, 166, 0.35);
+}
+
+@media (max-width: 440px) {
+  .app-stage {
+    padding: 0;
+    background: var(--bg-dark);
+  }
+  .phone-frame {
+    width: 100vw;
+    height: 100dvh;
+    max-height: none;
+    border-radius: 0;
+    box-shadow: none;
+  }
+}
+
+.screen-scroll {
+  height: 100%;
+  overflow-y: auto;
+  overflow-x: hidden;
+  scrollbar-width: none;
+}
+.screen-scroll::-webkit-scrollbar {
+  display: none;
+}
+
+/* Cards & Surfaces */
+.v-card {
+  border-radius: 24px;
+  background: var(--card-gradient);
+  box-shadow: var(--card-shadow);
+}
+
+.v-card-soft {
+  border-radius: 22px;
+  background: var(--card-gradient);
+  box-shadow: var(--soft-card-shadow);
+}
+
+.v-btn-dark {
+  border: none;
+  background: var(--btn-dark);
+  box-shadow: var(--btn-dark-shadow);
+  color: #FFFFFF;
+}
+
+.v-btn-champagne {
+  border: none;
+  background: var(--btn-champagne);
+  color: var(--ink);
+}
+
+/* Sheen, Gloss, Foil, Photo Shine */
+.shine {
+  position: relative;
+  overflow: hidden;
+  isolation: isolate;
+}
+.shine::after {
+  content: "";
+  position: absolute;
+  top: -20%;
+  bottom: -20%;
+  left: -70%;
+  width: 50%;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 242, 230, 0.25) 35%, rgba(255, 255, 255, 0.7) 50%, rgba(255, 242, 230, 0.25) 65%, rgba(255, 255, 255, 0) 100%);
+  transform: skewX(-22deg);
+  animation: vsheen 3s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 1;
+}
+.shine.soft::after {
+  animation-duration: 4.5s;
+  opacity: 0.75;
+}
+
+.gloss {
+  position: relative;
+  overflow: hidden;
+}
+.gloss::after {
+  content: "";
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -80%;
+  width: 40%;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.55) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: skewX(-22deg);
+  animation: vsheen 5.5s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+@keyframes vsheen {
+  0%, 50% { left: -80%; }
+  100% { left: 140%; }
+}
+
+.foil {
+  background: linear-gradient(100deg, #E8CBB3 0%, #FFFFFF 20%, #D6A47E 38%, #FFF4E8 50%, #BF9174 64%, #FFFFFF 80%, #E8CBB3 100%);
+  background-size: 250% auto;
+  -webkit-background-clip: text;
+  background-clip: text;
+  color: transparent !important;
+  filter: drop-shadow(0 0 10px rgba(230, 208, 190, 0.45));
+  animation: vfoil 4.5s linear infinite;
+}
+
+@keyframes vfoil {
+  to { background-position: 250% center; }
+}
+
+.pshine {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+}
+.pshine::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  background: linear-gradient(155deg, rgba(255, 255, 255, 0.32) 0%, rgba(255, 255, 255, 0) 38%, rgba(255, 255, 255, 0) 70%, rgba(255, 238, 224, 0.18) 100%);
+  pointer-events: none;
+  z-index: 1;
+}
+.pshine::after {
+  content: "";
+  position: absolute;
+  top: -30%;
+  bottom: -30%;
+  left: -80%;
+  width: 38%;
+  background: linear-gradient(100deg, rgba(255, 255, 255, 0) 0%, rgba(255, 255, 255, 0.6) 50%, rgba(255, 255, 255, 0) 100%);
+  transform: skewX(-22deg);
+  animation: vsheen 4.8s ease-in-out infinite;
+  pointer-events: none;
+  z-index: 2;
+}
+
+.vbar {
+  position: absolute;
+  left: 0;
+  top: 0;
+  bottom: 0;
+  width: 0;
+  border-radius: 2px;
+  background: linear-gradient(90deg, #D6A47E, #FFF4E8, #D6A47E);
+  animation: vfill 2.4s ease-out forwards;
+}
+@keyframes vfill {
+  to { width: 100%; }
+}
+
+.vfade {
+  animation: vfadein 0.8s ease-out both;
+}
+@keyframes vfadein {
+  from { opacity: 0; transform: translateY(10px); }
+  to { opacity: 1; transform: none; }
+}
+
+.cta-light svg[aria-hidden="true"]:not(.vdefs) {
+  stroke: url(#vg-dark) !important;
+  filter: none !important;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .shine::after, .gloss::after, .foil, .pshine::after {
+    animation: none;
+  }
+  .pshine::after {
+    display: none;
+  }
+  .vbar {
+    animation: none;
+    width: 100%;
+  }
+  .vfade {
+    animation: none;
+  }
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  svg[aria-hidden="true"]:not(.vdefs) {
+    stroke: url(#vg-dark);
+    filter: drop-shadow(0 1px 2px rgba(130, 90, 62, 0.35));
+  }
+  .shine svg[aria-hidden="true"]:not(.vdefs),
+  button[aria-label="Notifications"] svg[aria-hidden="true"]:not(.vdefs),
+  svg[stroke="#FFFFFF"][aria-hidden="true"]:not(.vdefs) {
+    stroke: url(#vg-light);
+    filter: drop-shadow(0 0 4px rgba(230, 208, 190, 0.7));
+  }
+}
+
+/* Modal / Bottom Sheet inside phone frame */
+.v-sheet-backdrop {
+  position: absolute;
+  inset: 0;
+  background: rgba(19, 14, 11, 0.55);
+  backdrop-filter: blur(4px);
+  z-index: 40;
+  display: flex;
+  flex-direction: column;
+  justify-content: flex-end;
+  animation: fadeInBackdrop 0.2s ease-out;
+}
+
+.v-sheet {
+  background: #FAF5F0;
+  border-radius: 28px 28px 0 0;
+  padding: 20px 20px 28px;
+  max-height: 82%;
+  overflow-y: auto;
+  box-shadow: 0 -12px 36px rgba(19, 14, 11, 0.3);
+  animation: slideUpSheet 0.24s cubic-bezier(0.22, 1, 0.36, 1);
+}
+
+@keyframes fadeInBackdrop {
+  from { opacity: 0; }
+  to { opacity: 1; }
+}
+
+@keyframes slideUpSheet {
+  from { transform: translateY(36px); opacity: 0.7; }
+  to { transform: translateY(0); opacity: 1; }
+}
+
+/* Luxury Add-to-Bag Drop Animation */
+@keyframes vbagRise {
+  0% {
+    transform: translateY(340px) scale(0.86);
+    opacity: 0;
+  }
+  62% {
+    transform: translateY(-6px) scale(1.015);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+}
+
+@keyframes vbagSettle {
+  0%, 62% {
+    transform: scale(1, 1);
+  }
+  78% {
+    transform: scale(1.05, 0.935) translateY(7px);
+  }
+  90% {
+    transform: scale(0.985, 1.015) translateY(-2px);
+  }
+  100% {
+    transform: scale(1, 1) translateY(0);
+  }
+}
+
+/* Shirt leaps directly off the upper product photo in a parabolic jump into the open bag */
+@keyframes vdressDrop {
+  0% {
+    transform: translate(-50%, -205px) scale(1.24) rotate(0deg);
+    opacity: 1;
+  }
+  14% {
+    /* Quick anticipation spring as it lifts off the card */
+    transform: translate(-50%, -190px) scale(1.3, 1.16) rotate(-2deg);
+    opacity: 1;
+  }
+  42% {
+    /* High jump apex in mid-air above the rising bag */
+    transform: translate(-34%, -268px) scale(1.08) rotate(-11deg);
+    opacity: 1;
+  }
+  70% {
+    /* Diving down headfirst above the dark velvet bag rim */
+    transform: translate(-48%, -44px) scale(0.76) rotate(7deg);
+    opacity: 1;
+  }
+  92% {
+    /* Deep inside the bag behind the front V panel */
+    transform: translate(-50%, 64px) scale(0.44) rotate(0deg);
+    opacity: 1;
+  }
+  100% {
+    transform: translate(-50%, 76px) scale(0.42) rotate(0deg);
+    opacity: 0;
+  }
+}
+
+@keyframes vbagFadeUp {
+  from {
+    transform: translateY(16px);
+    opacity: 0;
+  }
+  to {
+    transform: translateY(0);
+    opacity: 1;
+  }
+}
+
+@keyframes vbagSparkle {
+  0%, 60% {
+    transform: scale(0.3) translateY(8px);
+    opacity: 0;
+  }
+  78% {
+    transform: scale(1.18) translateY(-10px);
+    opacity: 1;
+  }
+  100% {
+    transform: scale(0.85) translateY(-22px);
+    opacity: 0;
+  }
+}
+
+.vbag-rise-wrap {
+  animation: vbagRise 0.48s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+@keyframes vbagExitDown {
+  0% {
+    transform: translateY(0) scale(1);
+    opacity: 1;
+  }
+  100% {
+    transform: translateY(200px) scale(0.72);
+    opacity: 0;
+  }
+}
+
+.vbag-exit-wrap {
+  animation: vbagExitDown 0.36s cubic-bezier(0.4, 0, 1, 1) forwards;
+}
+
+.vbag-settle-box {
+  transform-origin: center bottom;
+  animation: vbagSettle 1.38s cubic-bezier(0.22, 1, 0.36, 1) forwards;
+}
+
+.vdress-drop-img {
+  animation: vdressDrop 1.2s cubic-bezier(0.25, 0.46, 0.45, 0.94) forwards;
+}
+
+.vbag-sparkle {
+  animation: vbagSparkle 1.38s ease-out forwards;
+}
+
+.vbag-actions-reveal {
+  animation: vbagFadeUp 0.34s ease-out 1.05s both;
+}
