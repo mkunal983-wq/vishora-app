@@ -1,10 +1,12 @@
-import React, { useEffect, useState } from 'react';
+import React, { useEffect, useMemo, useState } from 'react';
 import { BottomNav } from '../components/BottomNav';
+import { OutfitFlatlayBoard } from '../components/OutfitFlatlayBoard';
 import { useApp } from '../context/AppContext';
-import { BodyShape, FitPreference } from '../types';
+import { BodyShape, FitPreference, WardrobeItem } from '../types';
 import { computeBodyMeasurements } from '../utils/fitEngine';
+import { buildOutfitCombinations } from '../utils/outfitGenerator';
 
-type ProfileSection = 'menu' | 'basics' | 'measurements' | 'subscription' | 'orders' | 'settings';
+type ProfileSection = 'menu' | 'basics' | 'measurements' | 'look' | 'orders' | 'subscription' | 'settings';
 type SubscriptionTier = 'free' | 'plus' | 'atelier';
 type BillingCycle = 'monthly' | 'annual';
 
@@ -88,9 +90,10 @@ const PLAN_DETAILS: Array<{
 const SECTION_SEQUENCE: Array<{ id: Exclude<ProfileSection, 'menu'>; num: string; label: string }> = [
   { id: 'basics', num: '01', label: 'Basic Details' },
   { id: 'measurements', num: '02', label: 'Measurements' },
-  { id: 'subscription', num: '03', label: 'Subscription' },
-  { id: 'orders', num: '04', label: 'Address & Orders' },
-  { id: 'settings', num: '05', label: 'Settings' },
+  { id: 'look', num: '03', label: 'My Look' },
+  { id: 'orders', num: '04', label: 'My Orders' },
+  { id: 'subscription', num: '05', label: 'Subscription' },
+  { id: 'settings', num: '06', label: 'Settings' },
 ];
 
 export const FitProfileScreen: React.FC = () => {
@@ -99,6 +102,8 @@ export const FitProfileScreen: React.FC = () => {
     cartCount,
     unreadNotifications,
     navigate,
+    openTryOn,
+    openAddToCalendar,
     updateProfile,
     setFitPreference,
     applyBodyScan,
@@ -124,6 +129,11 @@ export const FitProfileScreen: React.FC = () => {
   const body = computeBodyMeasurements(state.profile);
   const referencePieces = state.wardrobe.filter((w) => w.isReference);
   const activePlan = PLAN_DETAILS.find((p) => p.id === prefs.plan) ?? PLAN_DETAILS[1];
+  const byId = useMemo(() => new Map(state.wardrobe.map((w) => [w.id, w])), [state.wardrobe]);
+  const myLooks = useMemo(
+    () => buildOutfitCombinations(state.wardrobe, state.profile.preferredStyles, state.customOutfits ?? []),
+    [state.wardrobe, state.profile.preferredStyles, state.customOutfits]
+  );
 
   const formatLength = (cm: number) => {
     if (prefs.unitSystem === 'imperial') {
@@ -207,6 +217,14 @@ export const FitProfileScreen: React.FC = () => {
         </svg>
       );
     }
+    if (id === 'look') {
+      return (
+        <svg {...common}>
+          <path d="M12 3a2 2 0 0 1 2 2c0 .9-.6 1.6-1.4 1.9L12 8l8.5 5.3a1 1 0 0 1-.5 1.9H4a1 1 0 0 1-.5-1.9L12 8" />
+          <path d="M6 15.2V19h12v-3.8" />
+        </svg>
+      );
+    }
     if (id === 'subscription') {
       return (
         <svg {...common}>
@@ -235,7 +253,6 @@ export const FitProfileScreen: React.FC = () => {
     items: Array<{
       id: Exclude<ProfileSection, 'menu'>;
       title: string;
-      subtitle: string;
       badge?: string;
     }>;
   }> = [
@@ -245,30 +262,30 @@ export const FitProfileScreen: React.FC = () => {
         {
           id: 'basics',
           title: 'Basic Details',
-          subtitle: `${state.profile.name || 'Profile'} · ${formatHeightDisplay(state.profile.heightCm)}, ${formatWeightDisplay(state.profile.weightKg)} · ${state.profile.bodyShape}`,
         },
         {
           id: 'measurements',
           title: 'Body Measurements',
-          subtitle: `Chest ${formatLength(body.chest)} · Waist ${formatLength(body.waist)}`,
           badge: state.profile.scanned ? 'Scanned' : 'Estimated',
+        },
+        {
+          id: 'look',
+          title: 'My Look',
         },
       ],
     },
     {
-      groupLabel: 'Membership & Orders',
+      groupLabel: 'Shopping & Membership',
       items: [
+        {
+          id: 'orders',
+          title: 'My Orders',
+          badge: state.activeOrder ? 'Live order' : cartCount > 0 ? `${cartCount} in bag` : undefined,
+        },
         {
           id: 'subscription',
           title: 'Subscription & Plans',
-          subtitle: `${activePlan.name} · ${activePlan.monthlyPrice === 0 ? 'Free tier' : `₹${prefs.billing === 'annual' ? activePlan.annualPrice : activePlan.monthlyPrice}/mo`}`,
           badge: prefs.plan === 'free' ? 'Upgrade' : 'Active',
-        },
-        {
-          id: 'orders',
-          title: 'Address & Orders',
-          subtitle: `${state.profile.address.split(',')[0]} · ${cartCount} in bag`,
-          badge: state.activeOrder ? 'Live order' : undefined,
         },
       ],
     },
@@ -278,7 +295,6 @@ export const FitProfileScreen: React.FC = () => {
         {
           id: 'settings',
           title: 'Settings & Privacy',
-          subtitle: `${prefs.unitSystem === 'metric' ? 'cm / kg' : 'ft·in / lbs'} · Alerts · Privacy`,
         },
       ],
     },
@@ -348,7 +364,7 @@ export const FitProfileScreen: React.FC = () => {
             </h1>
             <div style={{ fontSize: 13, color: '#E2D7CE', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>
               {currentMeta
-                ? `Step ${currentMeta.num} of 05 · Profile`
+                ? `Step ${currentMeta.num} of 06 · Profile`
                 : `${formatHeightDisplay(state.profile.heightCm)} · ${state.profile.bodyShape} · ${state.profile.fitPref} fit`}
             </div>
           </div>
@@ -451,7 +467,7 @@ export const FitProfileScreen: React.FC = () => {
               </button>
               <button
                 type="button"
-                onClick={() => navigate('outfits')}
+                onClick={() => setActiveSection('look')}
                 style={{
                   border: 'none',
                   background: 'transparent',
@@ -459,8 +475,8 @@ export const FitProfileScreen: React.FC = () => {
                   color: '#201915',
                 }}
               >
-                <div style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.2 }}>{state.customOutfits.length + 5}</div>
-                <div style={{ fontSize: 11, color: '#6F6158', fontWeight: 500, marginTop: 2 }}>Outfit Looks</div>
+                <div style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.2 }}>{myLooks.length}</div>
+                <div style={{ fontSize: 11, color: '#6F6158', fontWeight: 500, marginTop: 2 }}>My Looks</div>
               </button>
             </section>
 
@@ -522,7 +538,7 @@ export const FitProfileScreen: React.FC = () => {
                             {renderSectionIcon(item.id)}
                           </div>
 
-                          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <div style={{ flex: 1, minWidth: 0 }}>
                             <div
                               style={{
                                 fontSize: 15,
@@ -534,17 +550,6 @@ export const FitProfileScreen: React.FC = () => {
                               }}
                             >
                               {item.title}
-                            </div>
-                            <div
-                              style={{
-                                fontSize: 12,
-                                color: '#6F6158',
-                                whiteSpace: 'nowrap',
-                                overflow: 'hidden',
-                                textOverflow: 'ellipsis',
-                              }}
-                            >
-                              {item.subtitle}
                             </div>
                           </div>
 
@@ -1098,7 +1103,88 @@ export const FitProfileScreen: React.FC = () => {
           </div>
         )}
 
-        {/* SECTION 04: SAVED ADDRESS, WARDROBE & ORDERS */}
+        {/* SECTION 03: MY LOOK */}
+        {activeSection === 'look' && (
+          <div style={{ margin: '18px 20px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
+            <section className="v-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
+              <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Style signature</h2>
+                <button
+                  type="button"
+                  onClick={() => navigate('onboarding')}
+                  style={{ border: 'none', background: 'transparent', fontSize: 12, fontWeight: 700, color: '#8C5B42' }}
+                >
+                  Edit styles
+                </button>
+              </div>
+              <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+                {(state.profile.preferredStyles ?? ['Smart Casual']).map((st) => (
+                  <span
+                    key={st}
+                    className="v-btn-champagne"
+                    style={{ fontSize: 11.5, fontWeight: 600, borderRadius: 12, padding: '5px 10px' }}
+                  >
+                    {st}
+                  </span>
+                ))}
+              </div>
+            </section>
+
+            {myLooks.slice(0, 2).map((combo) => {
+              const comboItems = combo.itemIds
+                .map((id) => byId.get(id))
+                .filter((x): x is WardrobeItem => Boolean(x));
+              return (
+                <section key={combo.id} className="v-card-soft" style={{ padding: 14, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <div style={{ fontSize: 14.5, fontWeight: 700 }}>{combo.title}</div>
+                    <span style={{ fontSize: 11, fontWeight: 600, color: '#8C5B42' }}>{combo.style}</span>
+                  </div>
+                  <OutfitFlatlayBoard items={comboItems} compact />
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+                    <button
+                      type="button"
+                      onClick={() => openTryOn({ title: combo.title, note: combo.note, itemIds: combo.itemIds })}
+                      className="v-btn-dark"
+                      style={{ minHeight: 38, borderRadius: 19, fontSize: 12.5, fontWeight: 600 }}
+                    >
+                      Try on
+                    </button>
+                    <button
+                      type="button"
+                      onClick={() => openAddToCalendar({ title: combo.title, note: combo.note, itemIds: combo.itemIds })}
+                      className="v-btn-champagne"
+                      style={{ minHeight: 38, borderRadius: 19, fontSize: 12.5, fontWeight: 600 }}
+                    >
+                      Add to calendar
+                    </button>
+                  </div>
+                </section>
+              );
+            })}
+
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8 }}>
+              <button
+                type="button"
+                onClick={() => navigate('outfits')}
+                className="shine v-btn-dark"
+                style={{ minHeight: 46, borderRadius: 23, fontSize: 13.5, fontWeight: 600 }}
+              >
+                All Looks ({myLooks.length})
+              </button>
+              <button
+                type="button"
+                onClick={() => navigate('planner')}
+                className="v-btn-champagne"
+                style={{ minHeight: 46, borderRadius: 23, fontSize: 13.5, fontWeight: 600 }}
+              >
+                Outfit Calendar
+              </button>
+            </div>
+          </div>
+        )}
+
+        {/* SECTION 04: MY ORDERS & DELIVERY ADDRESS */}
         {activeSection === 'orders' && (
           <div style={{ margin: '18px 20px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
             <section className="v-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
