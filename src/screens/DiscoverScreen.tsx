@@ -41,7 +41,7 @@ const PRODUCT_WORN_PHOTO: Record<string, string> = {
   'p-camp-collar': '/assets/discover/casual-2.jpg',
   'p-tapered-chinos': '/assets/discover/casual-4.jpg',
   'p-denim-jacket': '/assets/discover/concert-1.jpg',
-  'p-straight-trousers': '/assets/discover/winter-1.jpg',
+  'p-straight-trousers': '/assets/discover/winter-burgundy-polo.jpg',
 };
 
 export const DiscoverScreen: React.FC = () => {
@@ -88,6 +88,157 @@ export const DiscoverScreen: React.FC = () => {
   const handleOpenProduct = (p: StoreProduct) => {
     const rec = recommendBestSize(p, state.profile, state.wardrobe);
     openProduct(p.id, rec.bestSize, 'product', 'discover');
+  };
+
+  const renderOutfitLookCard = (look: DiscoverCollectionSpec['outfits'][number]) => {
+    const items = look.itemIds
+      .map((id) => itemById.get(id))
+      .filter((x): x is WardrobeItem => Boolean(x));
+    const showingPieces = Boolean(showBoardIds[look.id]);
+
+    return (
+      <section
+        key={look.id}
+        className="v-card"
+        style={{
+          padding: '8px 8px 10px',
+          borderRadius: 18,
+          display: 'flex',
+          flexDirection: 'column',
+          gap: 6,
+        }}
+      >
+        {showingPieces ? (
+          <OutfitFlatlayBoard
+            items={items}
+            compact
+            onItemClick={() =>
+              openTryOn({
+                title: look.title,
+                note: look.subtitle,
+                itemIds: look.itemIds,
+              })
+            }
+          />
+        ) : (
+          <div
+            onClick={() =>
+              openTryOn({
+                title: look.title,
+                note: look.subtitle,
+                itemIds: look.itemIds,
+              })
+            }
+            style={{
+              position: 'relative',
+              width: '100%',
+              height: 214,
+              borderRadius: 14,
+              overflow: 'hidden',
+              background: '#DCD0C4',
+              cursor: 'pointer',
+            }}
+          >
+            <img
+              src={look.wornPhoto}
+              alt={look.title}
+              style={{
+                width: '100%',
+                height: '100%',
+                objectFit: 'cover',
+                objectPosition: 'center top',
+                display: 'block',
+              }}
+            />
+          </div>
+        )}
+
+        <div style={{ padding: '0 2px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
+          <div
+            style={{
+              fontSize: 12,
+              fontWeight: 700,
+              color: '#201915',
+              whiteSpace: 'nowrap',
+              overflow: 'hidden',
+              textOverflow: 'ellipsis',
+            }}
+          >
+            {look.title}
+          </div>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 5, paddingTop: 1 }}>
+          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
+            <button
+              type="button"
+              onClick={() =>
+                openTryOn({
+                  title: look.title,
+                  note: look.subtitle,
+                  itemIds: look.itemIds,
+                })
+              }
+              style={{
+                border: 'none',
+                borderRadius: 11,
+                background: '#EFE7E0',
+                color: '#201915',
+                padding: '6px 4px',
+                fontSize: 11,
+                fontWeight: 600,
+              }}
+            >
+              Try on
+            </button>
+
+            <button
+              type="button"
+              onClick={() =>
+                setShowBoardIds((prev) => ({
+                  ...prev,
+                  [look.id]: !prev[look.id],
+                }))
+              }
+              style={{
+                border: 'none',
+                borderRadius: 11,
+                background: showingPieces ? '#261D19' : '#EFE7E0',
+                color: showingPieces ? '#FFFFFF' : '#5A4C44',
+                padding: '6px 4px',
+                fontSize: 11,
+                fontWeight: 600,
+              }}
+            >
+              {showingPieces ? 'Photo' : 'Pieces'}
+            </button>
+          </div>
+
+          <button
+            type="button"
+            onClick={() =>
+              openAddToCalendar({
+                title: look.title,
+                note: look.subtitle,
+                itemIds: look.itemIds,
+              })
+            }
+            style={{
+              width: '100%',
+              border: 'none',
+              borderRadius: 13,
+              background: '#1E1815',
+              color: '#FFFFFF',
+              padding: '7px 8px',
+              fontSize: 11.5,
+              fontWeight: 600,
+            }}
+          >
+            Add to calendar
+          </button>
+        </div>
+      </section>
+    );
   };
 
   // Sub-view: Real Pinterest / lookbook photos of people wearing outfits for the pressed banner
@@ -143,156 +294,7 @@ export const DiscoverScreen: React.FC = () => {
               gap: 10,
             }}
           >
-            {openedCollection.outfits.map((look) => {
-              const items = look.itemIds
-                .map((id) => itemById.get(id))
-                .filter((x): x is WardrobeItem => Boolean(x));
-              const showingPieces = Boolean(showBoardIds[look.id]);
-
-              return (
-                <section
-                  key={look.id}
-                  className="v-card"
-                  style={{
-                    padding: '8px 8px 10px',
-                    borderRadius: 18,
-                    display: 'flex',
-                    flexDirection: 'column',
-                    gap: 6,
-                  }}
-                >
-                  {showingPieces ? (
-                    <OutfitFlatlayBoard
-                      items={items}
-                      compact
-                      onItemClick={() =>
-                        openTryOn({
-                          title: look.title,
-                          note: look.subtitle,
-                          itemIds: look.itemIds,
-                        })
-                      }
-                    />
-                  ) : (
-                    <div
-                      onClick={() =>
-                        openTryOn({
-                          title: look.title,
-                          note: look.subtitle,
-                          itemIds: look.itemIds,
-                        })
-                      }
-                      style={{
-                        position: 'relative',
-                        width: '100%',
-                        height: 214,
-                        borderRadius: 14,
-                        overflow: 'hidden',
-                        background: '#DCD0C4',
-                        cursor: 'pointer',
-                      }}
-                    >
-                      <img
-                        src={look.wornPhoto}
-                        alt={look.title}
-                        style={{
-                          width: '100%',
-                          height: '100%',
-                          objectFit: 'cover',
-                          objectPosition: 'center top',
-                          display: 'block',
-                        }}
-                      />
-                    </div>
-                  )}
-
-                  <div style={{ padding: '0 2px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: 4 }}>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        fontWeight: 700,
-                        color: '#201915',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {look.title}
-                    </div>
-                  </div>
-
-                  <div style={{ display: 'flex', flexDirection: 'column', gap: 5, paddingTop: 1 }}>
-                    <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 5 }}>
-                      <button
-                        type="button"
-                        onClick={() =>
-                          openTryOn({
-                            title: look.title,
-                            note: look.subtitle,
-                            itemIds: look.itemIds,
-                          })
-                        }
-                        style={{
-                          border: 'none',
-                          borderRadius: 11,
-                          background: '#EFE7E0',
-                          color: '#201915',
-                          padding: '6px 4px',
-                          fontSize: 11,
-                          fontWeight: 600,
-                        }}
-                      >
-                        Try on
-                      </button>
-
-                      <button
-                        type="button"
-                        onClick={() =>
-                          setShowBoardIds((prev) => ({
-                            ...prev,
-                            [look.id]: !prev[look.id],
-                          }))
-                        }
-                        style={{
-                          border: 'none',
-                          borderRadius: 11,
-                          background: showingPieces ? '#261D19' : '#EFE7E0',
-                          color: showingPieces ? '#FFFFFF' : '#5A4C44',
-                          padding: '6px 4px',
-                          fontSize: 11,
-                          fontWeight: 600,
-                        }}
-                      >
-                        {showingPieces ? 'Photo' : 'Pieces'}
-                      </button>
-                    </div>
-
-                    <button
-                      type="button"
-                      onClick={() =>
-                        openAddToCalendar({
-                          title: look.title,
-                          note: look.subtitle,
-                          itemIds: look.itemIds,
-                        })
-                      }
-                      style={{
-                        width: '100%',
-                        border: 'none',
-                        borderRadius: 13,
-                        background: '#1E1815',
-                        color: '#FFFFFF',
-                        padding: '7px 8px',
-                        fontSize: 11.5,
-                        fontWeight: 600,
-                      }}
-                    >
-                      Add to calendar
-                    </button>
-                  </div>
-                </section>
-              );
-            })}
+            {openedCollection.outfits.map((look) => renderOutfitLookCard(look))}
           </div>
         </div>
 
@@ -599,6 +601,29 @@ export const DiscoverScreen: React.FC = () => {
             );
           })}
         </div>
+
+        {/* When a specific collection filter pill is selected, show its full curated outfit grid inline too */}
+        {activeFilter !== 'All' && visibleBanners[0] && (
+          <section style={{ margin: '20px 14px 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
+            <div style={{ display: 'flex', alignItems: 'baseline', justifyContent: 'space-between', padding: '0 4px' }}>
+              <h2 style={{ margin: 0, fontSize: 18, fontWeight: 700, color: '#201915' }}>
+                {visibleBanners[0].pillLabel} Outfits
+              </h2>
+              <span style={{ fontSize: 12, color: '#6F6158' }}>
+                {visibleBanners[0].outfits.length} arranged looks
+              </span>
+            </div>
+            <div
+              style={{
+                display: 'grid',
+                gridTemplateColumns: 'repeat(2, minmax(0, 1fr))',
+                gap: 10,
+              }}
+            >
+              {visibleBanners[0].outfits.map((look) => renderOutfitLookCard(look))}
+            </div>
+          </section>
+        )}
 
         {/* Recommended for You — Real Worn Outfit Photos */}
         <section style={{ margin: '22px 18px 0', display: 'flex', flexDirection: 'column', gap: 12 }}>
