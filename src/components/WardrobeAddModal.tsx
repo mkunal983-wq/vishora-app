@@ -194,7 +194,7 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
     setStage('camera');
   };
 
-  const captureFromVideo = () => {
+  const captureFromVideo = async () => {
     const video = videoRef.current;
     if (!video || !video.videoWidth || !video.videoHeight) return;
     const canvas = document.createElement('canvas');
@@ -213,20 +213,46 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
       setNewBgRemoved(false);
       setNewBgWarning(undefined);
       setStage('single');
+      setProcessingAddBg(true);
+      try {
+        const res = await removeBackgroundFromImage(dataUrl);
+        setNewOriginalImg(res.originalUrl);
+        setNewImg(res.cutoutDataUrl);
+        setNewBgRemoved(true);
+        setNewBgWarning(res.warning);
+      } catch {
+        // fallback keeps original image
+      } finally {
+        setProcessingAddBg(false);
+      }
     } else {
       const idx = queue.length + 1;
+      const itemId = `cap-${Date.now()}-${idx}`;
       setQueue((prev) => [
         ...prev,
         {
-          id: `cap-${Date.now()}-${idx}`,
+          id: itemId,
           name: `Camera item ${idx}`,
           category: 'Tops',
           size: 'M',
           img: dataUrl,
           bgRemoved: false,
+          processingBg: true,
         },
       ]);
-      showToast(`Captured photo ${idx}`);
+      showToast(`Captured photo ${idx} — removing background`);
+      try {
+        const res = await removeBackgroundFromImage(dataUrl);
+        setQueue((prev) =>
+          prev.map((q) =>
+            q.id === itemId
+              ? { ...q, originalImg: res.originalUrl, img: res.cutoutDataUrl, bgRemoved: true, processingBg: false }
+              : q
+          )
+        );
+      } catch {
+        setQueue((prev) => prev.map((q) => (q.id === itemId ? { ...q, processingBg: false } : q)));
+      }
     }
   };
 
@@ -262,19 +288,33 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
     const files = Array.from(e.target.files ?? []);
     if (files.length === 0) return;
     const urls = await Promise.all(files.map(readFileAsDataUrl));
-    setQueue((prev) => [
-      ...prev,
-      ...urls.map((url, i) => ({
-        id: `gal-${Date.now()}-${i}`,
-        name: readableNameFromFile(files[i].name, prev.length + i + 1),
-        category: 'Tops' as WardrobeCategory,
-        size: 'M',
-        img: url,
-        bgRemoved: false,
-      })),
-    ]);
-    showToast(`Selected ${files.length} ${files.length === 1 ? 'photo' : 'photos'}`);
+    const ts = Date.now();
+    const created = urls.map((url, i) => ({
+      id: `gal-${ts}-${i}`,
+      name: readableNameFromFile(files[i].name, queue.length + i + 1),
+      category: 'Tops' as WardrobeCategory,
+      size: 'M',
+      img: url,
+      bgRemoved: false,
+      processingBg: true,
+    }));
+    setQueue((prev) => [...prev, ...created]);
+    showToast(`Selected ${files.length} ${files.length === 1 ? 'photo' : 'photos'} — removing background`);
     e.target.value = '';
+    for (const draft of created) {
+      try {
+        const res = await removeBackgroundFromImage(draft.img);
+        setQueue((prev) =>
+          prev.map((q) =>
+            q.id === draft.id
+              ? { ...q, originalImg: res.originalUrl, img: res.cutoutDataUrl, bgRemoved: true, processingBg: false }
+              : q
+          )
+        );
+      } catch {
+        setQueue((prev) => prev.map((q) => (q.id === draft.id ? { ...q, processingBg: false } : q)));
+      }
+    }
   };
 
   const toggleGalleryPreset = (preset: PhotoPreset) => {
@@ -459,6 +499,19 @@ export const WardrobeAddModal: React.FC<WardrobeAddModalProps> = ({ open, onClos
     setNewBgRemoved(false);
     setNewBgWarning(undefined);
     e.target.value = '';
+    setProcessingAddBg(true);
+    try {
+      const res = await removeBackgroundFromImage(dataUrl);
+      setNewOriginalImg(res.originalUrl);
+      setNewImg(res.cutoutDataUrl);
+      setNewBgRemoved(true);
+      setNewBgWarning(res.warning);
+      if (res.quality === 'clean') showToast('Photo uploaded & background removed');
+    } catch {
+      showToast('Photo uploaded');
+    } finally {
+      setProcessingAddBg(false);
+    }
   };
 
   const handleRemoveSingleBg = async () => {

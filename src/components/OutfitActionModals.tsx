@@ -3,6 +3,7 @@ import { useApp } from '../context/AppContext';
 import { INITIAL_PLANNER_DAYS } from '../data/catalog';
 import { DISCOVER_COLLECTIONS, DISCOVER_SHOWCASE_ITEMS } from '../data/discoverCollections';
 import { WardrobeItem } from '../types';
+import { removeBackgroundFromImage } from '../utils/bgRemover';
 import { buildOutfitCombinations } from '../utils/outfitGenerator';
 import { resolveCutoutImage } from './OutfitFlatlayBoard';
 
@@ -137,6 +138,9 @@ export const OutfitActionModals: React.FC = () => {
   const [showModeMenu, setShowModeMenu] = useState(false);
   const [activeSlideIdx, setActiveSlideIdx] = useState(0);
   const [cameraError, setCameraError] = useState<string | null>(null);
+  const [customOriginalPhoto, setCustomOriginalPhoto] = useState<string | null>(null);
+  const [customBgRemoved, setCustomBgRemoved] = useState(false);
+  const [processingCustomBg, setProcessingCustomBg] = useState(false);
   const [customPhoto, setCustomPhoto] = useState<string | null>(() => {
     try {
       return localStorage.getItem(CUSTOM_TRYON_PHOTO_KEY);
@@ -251,21 +255,72 @@ export const OutfitActionModals: React.FC = () => {
     const file = e.target.files?.[0];
     if (!file) return;
     const reader = new FileReader();
-    reader.onload = () => {
+    reader.onload = async () => {
       const dataUrl = typeof reader.result === 'string' ? reader.result : null;
       if (!dataUrl) return;
+      setCustomOriginalPhoto(dataUrl);
       setCustomPhoto(dataUrl);
-      try {
-        localStorage.setItem(CUSTOM_TRYON_PHOTO_KEY, dataUrl);
-      } catch {
-        // Ignore storage quota issues
-      }
+      setCustomBgRemoved(false);
       setTryOnMode('custom');
       setShowModeMenu(false);
-      showToast('Your photo is loaded in Try On');
+      setProcessingCustomBg(true);
+      try {
+        const res = await removeBackgroundFromImage(dataUrl);
+        setCustomPhoto(res.cutoutDataUrl);
+        setCustomBgRemoved(true);
+        try {
+          localStorage.setItem(CUSTOM_TRYON_PHOTO_KEY, res.cutoutDataUrl);
+        } catch {
+          // Ignore storage quota issues
+        }
+        showToast(res.quality === 'clean' ? 'Photo uploaded & background removed' : 'Photo ready (low contrast edge)');
+      } catch {
+        try {
+          localStorage.setItem(CUSTOM_TRYON_PHOTO_KEY, dataUrl);
+        } catch {
+          // Ignore storage quota issues
+        }
+        showToast('Your photo is loaded in Try On');
+      } finally {
+        setProcessingCustomBg(false);
+      }
     };
     reader.readAsDataURL(file);
     e.target.value = '';
+  };
+
+  const handleToggleCustomBg = async () => {
+    if (processingCustomBg) return;
+    if (customBgRemoved && customOriginalPhoto) {
+      setCustomPhoto(customOriginalPhoto);
+      setCustomBgRemoved(false);
+      try {
+        localStorage.setItem(CUSTOM_TRYON_PHOTO_KEY, customOriginalPhoto);
+      } catch {
+        // ignore
+      }
+      showToast('Original background restored');
+      return;
+    }
+    const source = customOriginalPhoto ?? customPhoto;
+    if (!source) return;
+    setProcessingCustomBg(true);
+    try {
+      const res = await removeBackgroundFromImage(source);
+      setCustomOriginalPhoto(res.originalUrl);
+      setCustomPhoto(res.cutoutDataUrl);
+      setCustomBgRemoved(true);
+      try {
+        localStorage.setItem(CUSTOM_TRYON_PHOTO_KEY, res.cutoutDataUrl);
+      } catch {
+        // ignore
+      }
+      showToast('Background removed');
+    } catch {
+      showToast('Could not remove background on this photo');
+    } finally {
+      setProcessingCustomBg(false);
+    }
   };
 
   const renderCompositeOverlay = (slide: TryOnSlide, backdropImg: string | null) => {
@@ -580,25 +635,53 @@ export const OutfitActionModals: React.FC = () => {
                       {showCustom ? (
                         <>
                           {renderCompositeOverlay(slide, customPhoto)}
-                          <button
-                            type="button"
-                            onClick={() => photoInputRef.current?.click()}
+                          <div
                             style={{
                               position: 'absolute',
                               top: 10,
                               right: 10,
                               zIndex: 5,
-                              border: 'none',
-                              borderRadius: 12,
-                              background: 'rgba(38, 29, 25, 0.78)',
-                              color: '#FAF5F0',
-                              fontSize: 11,
-                              fontWeight: 600,
-                              padding: '5px 9px',
+                              display: 'flex',
+                              gap: 6,
                             }}
                           >
-                            Change photo
-                          </button>
+                            <button
+                              type="button"
+                              disabled={processingCustomBg}
+                              onClick={handleToggleCustomBg}
+                              style={{
+                                border: 'none',
+                                borderRadius: 12,
+                                background: customBgRemoved ? '#FAF5F0' : 'rgba(38, 29, 25, 0.78)',
+                                color: customBgRemoved ? '#201915' : '#FAF5F0',
+                                fontSize: 11,
+                                fontWeight: 600,
+                                padding: '5px 9px',
+                                boxShadow: '0 2px 8px rgba(0,0,0,0.16)',
+                              }}
+                            >
+                              {processingCustomBg
+                                ? 'Removing bg…'
+                                : customBgRemoved && customOriginalPhoto
+                                ? 'Undo bg'
+                                : 'Remove bg'}
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => photoInputRef.current?.click()}
+                              style={{
+                                border: 'none',
+                                borderRadius: 12,
+                                background: 'rgba(38, 29, 25, 0.78)',
+                                color: '#FAF5F0',
+                                fontSize: 11,
+                                fontWeight: 600,
+                                padding: '5px 9px',
+                              }}
+                            >
+                              Change photo
+                            </button>
+                          </div>
                         </>
                       ) : slide.modelPhoto ? (
                         <img
