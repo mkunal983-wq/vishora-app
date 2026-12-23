@@ -230,45 +230,57 @@ export const FitProfileScreen: React.FC = () => {
     );
   };
 
-  const menuItems: Array<{
-    id: Exclude<ProfileSection, 'menu'>;
-    num: string;
-    title: string;
-    subtitle: string;
-    badge?: string;
+  const menuGroups: Array<{
+    groupLabel: string;
+    items: Array<{
+      id: Exclude<ProfileSection, 'menu'>;
+      title: string;
+      subtitle: string;
+      badge?: string;
+    }>;
   }> = [
     {
-      id: 'basics',
-      num: '01',
-      title: 'Basic Details',
-      subtitle: `${state.profile.name || 'Your profile'} · ${formatHeightDisplay(state.profile.heightCm)}, ${formatWeightDisplay(state.profile.weightKg)} · ${state.profile.bodyShape}`,
+      groupLabel: 'Fit & Identity',
+      items: [
+        {
+          id: 'basics',
+          title: 'Basic Details',
+          subtitle: `${state.profile.name || 'Profile'} · ${formatHeightDisplay(state.profile.heightCm)}, ${formatWeightDisplay(state.profile.weightKg)} · ${state.profile.bodyShape}`,
+        },
+        {
+          id: 'measurements',
+          title: 'Body Measurements',
+          subtitle: `Chest ${formatLength(body.chest)} · Waist ${formatLength(body.waist)}`,
+          badge: state.profile.scanned ? 'Scanned' : 'Estimated',
+        },
+      ],
     },
     {
-      id: 'measurements',
-      num: '02',
-      title: 'Measurements & Body Scan',
-      subtitle: `Chest ${formatLength(body.chest)} · Waist ${formatLength(body.waist)} · ${referencePieces.length} ref pieces`,
-      badge: state.profile.scanned ? 'Scanned' : 'Estimated',
+      groupLabel: 'Membership & Orders',
+      items: [
+        {
+          id: 'subscription',
+          title: 'Subscription & Plans',
+          subtitle: `${activePlan.name} · ${activePlan.monthlyPrice === 0 ? 'Free tier' : `₹${prefs.billing === 'annual' ? activePlan.annualPrice : activePlan.monthlyPrice}/mo`}`,
+          badge: prefs.plan === 'free' ? 'Upgrade' : 'Active',
+        },
+        {
+          id: 'orders',
+          title: 'Address & Orders',
+          subtitle: `${state.profile.address.split(',')[0]} · ${cartCount} in bag`,
+          badge: state.activeOrder ? 'Live order' : undefined,
+        },
+      ],
     },
     {
-      id: 'subscription',
-      num: '03',
-      title: 'Subscription & Plans',
-      subtitle: `${activePlan.name} · ${activePlan.monthlyPrice === 0 ? 'Free tier' : `₹${prefs.billing === 'annual' ? activePlan.annualPrice : activePlan.monthlyPrice}/mo`}`,
-      badge: prefs.plan === 'free' ? 'Upgrade' : 'Active',
-    },
-    {
-      id: 'orders',
-      num: '04',
-      title: 'Saved Address & Orders',
-      subtitle: `${state.profile.address.split(',')[0]} · ${state.wardrobe.length} wardrobe items · ${cartCount} in bag`,
-      badge: state.activeOrder ? 'Live order' : undefined,
-    },
-    {
-      id: 'settings',
-      num: '05',
-      title: 'Settings & Privacy',
-      subtitle: `${prefs.unitSystem === 'metric' ? 'cm / kg' : 'ft·in / lbs'} · Notifications · Device privacy`,
+      groupLabel: 'Preferences',
+      items: [
+        {
+          id: 'settings',
+          title: 'Settings & Privacy',
+          subtitle: `${prefs.unitSystem === 'metric' ? 'cm / kg' : 'ft·in / lbs'} · Alerts · Privacy`,
+        },
+      ],
     },
   ];
 
@@ -395,124 +407,189 @@ export const FitProfileScreen: React.FC = () => {
           </div>
         )}
 
-        {/* PROFILE MENU HUB (Uncluttered Sequence-Wise Overview) */}
+        {/* PROFILE MENU HUB (Luxury Grouped Sections) */}
         {activeSection === 'menu' && (
           <>
-            {/* Quick Summary Strip */}
+            {/* Clean Unified Stat Strip */}
             <section
               className="v-card"
               style={{
                 margin: '18px 20px 0',
-                padding: '14px 12px',
+                padding: '14px 4px',
                 display: 'grid',
                 gridTemplateColumns: 'repeat(3, 1fr)',
-                gap: 8,
                 textAlign: 'center',
               }}
             >
               <button
                 type="button"
                 onClick={() => navigate('wardrobe')}
-                style={{ border: 'none', background: '#F6EFE8', borderRadius: 14, padding: '10px 6px', color: '#201915' }}
+                style={{
+                  border: 'none',
+                  borderRight: '1px solid #EAE0D6',
+                  background: 'transparent',
+                  padding: '4px 6px',
+                  color: '#201915',
+                }}
               >
-                <div style={{ fontSize: 18, fontWeight: 700 }}>{state.wardrobe.length}</div>
-                <div style={{ fontSize: 11, color: '#6F6158', fontWeight: 600 }}>Wardrobe</div>
+                <div style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.2 }}>{state.wardrobe.length}</div>
+                <div style={{ fontSize: 11, color: '#6F6158', fontWeight: 500, marginTop: 2 }}>Wardrobe</div>
               </button>
               <button
                 type="button"
                 onClick={() => setActiveSection('measurements')}
-                style={{ border: 'none', background: '#F6EFE8', borderRadius: 14, padding: '10px 6px', color: '#201915' }}
+                style={{
+                  border: 'none',
+                  borderRight: '1px solid #EAE0D6',
+                  background: 'transparent',
+                  padding: '4px 6px',
+                  color: '#201915',
+                }}
               >
-                <div style={{ fontSize: 18, fontWeight: 700 }}>{body.chest} / {body.waist}</div>
-                <div style={{ fontSize: 11, color: '#6F6158', fontWeight: 600 }}>Chest / Waist</div>
+                <div style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.2 }}>{body.chest} / {body.waist}</div>
+                <div style={{ fontSize: 11, color: '#6F6158', fontWeight: 500, marginTop: 2 }}>Chest / Waist</div>
               </button>
               <button
                 type="button"
                 onClick={() => navigate('outfits')}
-                style={{ border: 'none', background: '#F6EFE8', borderRadius: 14, padding: '10px 6px', color: '#201915' }}
+                style={{
+                  border: 'none',
+                  background: 'transparent',
+                  padding: '4px 6px',
+                  color: '#201915',
+                }}
               >
-                <div style={{ fontSize: 18, fontWeight: 700 }}>{state.customOutfits.length + 5}</div>
-                <div style={{ fontSize: 11, color: '#6F6158', fontWeight: 600 }}>Outfit Looks</div>
+                <div style={{ fontSize: 18, fontWeight: 700, lineHeight: 1.2 }}>{state.customOutfits.length + 5}</div>
+                <div style={{ fontSize: 11, color: '#6F6158', fontWeight: 500, marginTop: 2 }}>Outfit Looks</div>
               </button>
             </section>
 
-            {/* Ordered Profile Sections */}
-            <div style={{ margin: '14px 20px 0', display: 'flex', flexDirection: 'column', gap: 10 }}>
-              {menuItems.map((item) => (
-                <button
-                  key={item.id}
-                  type="button"
-                  onClick={() => setActiveSection(item.id)}
-                  className="v-card-soft"
-                  style={{
-                    border: 'none',
-                    padding: '14px 16px',
-                    display: 'flex',
-                    alignItems: 'center',
-                    gap: 13,
-                    textAlign: 'left',
-                    color: '#201915',
-                    width: '100%',
-                  }}
-                >
+            {/* Professionally Grouped Menu Cards */}
+            <div style={{ margin: '18px 20px 0', display: 'flex', flexDirection: 'column', gap: 16 }}>
+              {menuGroups.map((group) => (
+                <div key={group.groupLabel} style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
                   <div
                     style={{
-                      width: 40,
-                      height: 40,
-                      borderRadius: 13,
-                      background: '#EFE7E0',
-                      color: '#3D2F27',
-                      display: 'flex',
-                      alignItems: 'center',
-                      justifyContent: 'center',
-                      flexShrink: 0,
+                      paddingLeft: 6,
+                      fontSize: 11,
+                      fontWeight: 700,
+                      letterSpacing: '0.09em',
+                      textTransform: 'uppercase',
+                      color: '#7A685D',
                     }}
                   >
-                    {renderSectionIcon(item.id)}
+                    {group.groupLabel}
                   </div>
+                  <div
+                    className="v-card-soft"
+                    style={{
+                      padding: 0,
+                      overflow: 'hidden',
+                      display: 'flex',
+                      flexDirection: 'column',
+                    }}
+                  >
+                    {group.items.map((item, idx) => (
+                      <React.Fragment key={item.id}>
+                        <button
+                          type="button"
+                          onClick={() => setActiveSection(item.id)}
+                          style={{
+                            border: 'none',
+                            background: 'transparent',
+                            padding: '14px 16px',
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 13,
+                            textAlign: 'left',
+                            color: '#201915',
+                            width: '100%',
+                          }}
+                        >
+                          <div
+                            style={{
+                              width: 36,
+                              height: 36,
+                              borderRadius: 11,
+                              background: '#EFE7E0',
+                              color: '#3D2F27',
+                              display: 'flex',
+                              alignItems: 'center',
+                              justifyContent: 'center',
+                              flexShrink: 0,
+                            }}
+                          >
+                            {renderSectionIcon(item.id)}
+                          </div>
 
-                  <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 3 }}>
-                    <div style={{ display: 'flex', alignItems: 'center', gap: 7 }}>
-                      <span style={{ fontSize: 11, fontWeight: 700, color: '#8C5B42' }}>{item.num}</span>
-                      <span style={{ fontSize: 15, fontWeight: 700 }}>{item.title}</span>
-                    </div>
-                    <div
-                      style={{
-                        fontSize: 12,
-                        color: '#6F6158',
-                        whiteSpace: 'nowrap',
-                        overflow: 'hidden',
-                        textOverflow: 'ellipsis',
-                      }}
-                    >
-                      {item.subtitle}
-                    </div>
+                          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <div
+                              style={{
+                                fontSize: 15,
+                                fontWeight: 600,
+                                letterSpacing: '-0.01em',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {item.title}
+                            </div>
+                            <div
+                              style={{
+                                fontSize: 12,
+                                color: '#6F6158',
+                                whiteSpace: 'nowrap',
+                                overflow: 'hidden',
+                                textOverflow: 'ellipsis',
+                              }}
+                            >
+                              {item.subtitle}
+                            </div>
+                          </div>
+
+                          {item.badge && (
+                            <span
+                              className="v-btn-champagne"
+                              style={{
+                                fontSize: 10.5,
+                                fontWeight: 700,
+                                borderRadius: 10,
+                                padding: '4px 9px',
+                                flexShrink: 0,
+                              }}
+                            >
+                              {item.badge}
+                            </span>
+                          )}
+
+                          <svg
+                            aria-hidden="true"
+                            width="16"
+                            height="16"
+                            viewBox="0 0 24 24"
+                            fill="none"
+                            stroke="#9B897E"
+                            strokeWidth="2"
+                            strokeLinecap="round"
+                            strokeLinejoin="round"
+                            style={{ flexShrink: 0 }}
+                          >
+                            <path d="M9 18l6-6-6-6" />
+                          </svg>
+                        </button>
+                        {idx < group.items.length - 1 && (
+                          <div style={{ height: 1, background: '#ECE2D8', marginLeft: 65 }} />
+                        )}
+                      </React.Fragment>
+                    ))}
                   </div>
-
-                  {item.badge && (
-                    <span
-                      className="v-btn-champagne"
-                      style={{
-                        fontSize: 10.5,
-                        fontWeight: 700,
-                        borderRadius: 10,
-                        padding: '4px 8px',
-                        flexShrink: 0,
-                      }}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-
-                  <span aria-hidden="true" style={{ fontSize: 18, color: '#8C7A6E', fontWeight: 600, flexShrink: 0 }}>
-                    ›
-                  </span>
-                </button>
+                </div>
               ))}
             </div>
 
-            <p style={{ margin: '14px 24px 0', fontSize: 12, lineHeight: 1.5, color: '#6F6158' }}>
-              Tap any section above to view or edit in sequence. Body scans and Try-On photos stay private on your device.
+            <p style={{ margin: '14px 24px 0', fontSize: 11.5, lineHeight: 1.5, color: '#7A685D', textAlign: 'center' }}>
+              Body scans &amp; Try-On photos stay private on your device.
             </p>
           </>
         )}
