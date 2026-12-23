@@ -1,8 +1,9 @@
 import React, { useState } from 'react';
 import { BottomNav } from '../components/BottomNav';
+import { ThreeDGarmentViewer } from '../components/ThreeDGarmentViewer';
 import { useApp } from '../context/AppContext';
 import { StoreProduct } from '../types';
-import { evaluateProductFit } from '../utils/fitEngine';
+import { computeBodyMeasurements, evaluateProductFit } from '../utils/fitEngine';
 
 export const FitCheckScreen: React.FC = () => {
   const {
@@ -25,6 +26,7 @@ export const FitCheckScreen: React.FC = () => {
   const [chartShoulderM, setChartShoulderM] = useState('44.5');
   const [chartLengthM, setChartLengthM] = useState('74');
 
+  const body = computeBodyMeasurements(state.profile);
   const evaluation = evaluateProductFit(selectedProduct, selectedSize, state.profile, state.wardrobe);
 
   const handleLinkCheck = (e: React.FormEvent) => {
@@ -276,6 +278,14 @@ export const FitCheckScreen: React.FC = () => {
               );
             })}
           </div>
+
+          <ThreeDGarmentViewer
+            product={selectedProduct}
+            selectedSize={selectedSize}
+            body={body}
+            profile={state.profile}
+            evaluation={evaluation}
+          />
 
           {evaluation.good ? (
             <div className="v-btn-champagne" style={{ borderRadius: 18, padding: '14px 16px', display: 'flex', flexDirection: 'column', gap: 4 }}>
