@@ -7,6 +7,7 @@ import {
   CartItem,
   FitPreference,
   FitProfileState,
+  OrderLineItem,
   OutfitCombination,
   OutfitStyle,
   PaymentMethod,
@@ -44,6 +45,7 @@ interface PersistedState {
   checkoutPayment: PaymentMethod;
   cart: CartItem[];
   activeOrder: ActiveOrder | null;
+  orderHistory: ActiveOrder[];
   notifications: AppNotification[];
 }
 
@@ -99,6 +101,76 @@ const DEFAULT_STATE: PersistedState = {
   checkoutPayment: 'upi',
   cart: [],
   activeOrder: null,
+  orderHistory: [
+    {
+      id: 'VSH-4812',
+      productId: 'p-linen-shirt',
+      productName: 'Linen shirt + 1 more',
+      store: 'Kora Studio',
+      size: 'M',
+      price: 3398,
+      deliveryFee: 49,
+      total: 3447,
+      fitMatchScore: 94,
+      tryAtDoor: true,
+      paymentMethod: 'upi',
+      address: '14th Main, Indiranagar, Bengaluru',
+      step: 4,
+      etaMinutes: 0,
+      distanceKm: 0,
+      placedAt: '18 Dec',
+      feedback: 'Perfect',
+      items: [
+        {
+          productId: 'p-linen-shirt',
+          productName: 'Linen shirt',
+          store: 'Kora Studio',
+          size: 'M',
+          qty: 1,
+          price: 1499,
+          img: '/assets/linen-shirt.jpg',
+        },
+        {
+          productId: 'p-tapered-chinos',
+          productName: 'Tapered chinos',
+          store: 'Loom & Lane',
+          size: '32',
+          qty: 1,
+          price: 1899,
+          img: '/assets/tapered-chinos.jpg',
+        },
+      ],
+    },
+    {
+      id: 'VSH-4509',
+      productId: 'p-cotton-kurta',
+      productName: 'Cotton long kurta',
+      store: 'Loom & Lane',
+      size: 'L',
+      price: 1299,
+      deliveryFee: 49,
+      total: 1348,
+      fitMatchScore: 91,
+      tryAtDoor: true,
+      paymentMethod: 'upi',
+      address: '14th Main, Indiranagar, Bengaluru',
+      step: 4,
+      etaMinutes: 0,
+      distanceKm: 0,
+      placedAt: '09 Dec',
+      items: [
+        {
+          productId: 'p-cotton-kurta',
+          productName: 'Cotton long kurta',
+          store: 'Loom & Lane',
+          size: 'L',
+          qty: 1,
+          price: 1299,
+          img: '/assets/cotton-long-kurta.jpg',
+        },
+      ],
+    },
+  ],
   notifications: [
     {
       id: 'n-1',
@@ -147,6 +219,7 @@ function loadState(): PersistedState {
       ...parsed,
       traditionalSeeded: true,
       wardrobe: [...existingWardrobe, ...missingAccessories, ...missingTraditional],
+      orderHistory: parsed.orderHistory ?? DEFAULT_STATE.orderHistory,
       profile: { ...DEFAULT_STATE.profile, ...(parsed.profile ?? {}) },
       plannerState: { ...DEFAULT_STATE.plannerState, ...(parsed.plannerState ?? {}) },
       // Always start on splash on fresh reload only if not onboarded, otherwise respect saved screen or today
@@ -670,6 +743,18 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       state.cart && state.cart.length > 0
         ? state.cart
         : [{ productId: selectedProduct.id, size: selectedSize, qty: 1 }];
+    const lineItems: OrderLineItem[] = bagItems.map((c) => {
+      const prod = allProducts.find((p) => p.id === c.productId) ?? selectedProduct;
+      return {
+        productId: prod.id,
+        productName: prod.name,
+        store: prod.store,
+        size: c.size,
+        qty: c.qty,
+        price: prod.price,
+        img: prod.img,
+      };
+    });
     const primaryItem = bagItems[0];
     const primaryProduct = allProducts.find((p) => p.id === primaryItem.productId) ?? selectedProduct;
     const evalRes = evaluateProductFit(primaryProduct, primaryItem.size, state.profile, state.wardrobe);
@@ -697,6 +782,8 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       step: 3, // Starts at "Rider on the way" matching prototype while allowing simulation!
       etaMinutes: 35,
       distanceKm: 1.4,
+      placedAt: 'Today',
+      items: lineItems,
     };
     const newNotif: AppNotification = {
       id: 'n-' + Date.now(),
@@ -710,6 +797,9 @@ export const AppProvider: React.FC<{ children: React.ReactNode }> = ({ children 
       ...prev,
       cart: [],
       activeOrder: order,
+      orderHistory: prev.activeOrder
+        ? [{ ...prev.activeOrder, step: 4, etaMinutes: 0, distanceKm: 0 }, ...(prev.orderHistory ?? [])]
+        : prev.orderHistory ?? [],
       notifications: [newNotif, ...prev.notifications],
       screen: 'order',
     }));

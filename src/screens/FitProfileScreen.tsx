@@ -2,7 +2,7 @@ import React, { useEffect, useMemo, useState } from 'react';
 import { BottomNav } from '../components/BottomNav';
 import { OutfitFlatlayBoard } from '../components/OutfitFlatlayBoard';
 import { useApp } from '../context/AppContext';
-import { BodyShape, FitPreference, WardrobeItem } from '../types';
+import { ActiveOrder, BodyShape, FitPreference, OrderLineItem, WardrobeItem } from '../types';
 import { computeBodyMeasurements } from '../utils/fitEngine';
 import { buildOutfitCombinations } from '../utils/outfitGenerator';
 
@@ -99,9 +99,12 @@ const SECTION_SEQUENCE: Array<{ id: Exclude<ProfileSection, 'menu'>; num: string
 export const FitProfileScreen: React.FC = () => {
   const {
     state,
+    allProducts,
     cartCount,
     unreadNotifications,
     navigate,
+    openProduct,
+    addToCart,
     openTryOn,
     openAddToCalendar,
     updateProfile,
@@ -125,6 +128,33 @@ export const FitProfileScreen: React.FC = () => {
       // ignore quota errors
     }
   }, [prefs]);
+
+  const resolveOrderItems = (order: ActiveOrder): OrderLineItem[] => {
+    if (order.items && order.items.length > 0) return order.items;
+    const prod = allProducts.find((p) => p.id === order.productId);
+    return [
+      {
+        productId: order.productId,
+        productName: order.productName,
+        store: order.store,
+        size: order.size,
+        qty: 1,
+        price: order.price,
+        img: prod?.img ?? '/assets/linen-shirt.jpg',
+      },
+    ];
+  };
+
+  const getOrderStatusLabel = (order: ActiveOrder): string => {
+    if (order.returned) return 'Returned';
+    if (order.step === 4) return order.placedAt && order.placedAt !== 'Today' ? 'Delivered' : 'At your door';
+    if (order.step === 3) return `Arriving in ~${order.etaMinutes} min`;
+    if (order.step === 2) return 'Packed at store';
+    return 'Order placed';
+  };
+
+  const currentOrderItems = state.activeOrder ? resolveOrderItems(state.activeOrder) : [];
+  const pastOrders = state.orderHistory ?? [];
 
   const body = computeBodyMeasurements(state.profile);
   const referencePieces = state.wardrobe.filter((w) => w.isReference);
@@ -1186,9 +1216,255 @@ export const FitProfileScreen: React.FC = () => {
 
         {/* SECTION 04: MY ORDERS & DELIVERY ADDRESS */}
         {activeSection === 'orders' && (
-          <div style={{ margin: '18px 20px 0', display: 'flex', flexDirection: 'column', gap: 14 }}>
-            <section className="v-card" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Try-at-Door delivery address</h2>
+          <div style={{ margin: '18px 20px 0', display: 'flex', flexDirection: 'column', gap: 16 }}>
+            {/* 1. Current Active Order */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 7 }}>
+              <div
+                style={{
+                  paddingLeft: 6,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.09em',
+                  textTransform: 'uppercase',
+                  color: '#7A685D',
+                }}
+              >
+                Current Order
+              </div>
+
+              {state.activeOrder ? (
+                <section className="v-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <div>
+                      <div style={{ fontSize: 14.5, fontWeight: 700 }}>{state.activeOrder.id}</div>
+                      <div style={{ fontSize: 11.5, color: '#6F6158' }}>
+                        {state.activeOrder.placedAt ?? 'Today'} · {state.activeOrder.tryAtDoor ? 'Try-at-Door' : 'Standard'}
+                      </div>
+                    </div>
+                    <span
+                      className={state.activeOrder.returned ? undefined : 'v-btn-champagne'}
+                      style={{
+                        fontSize: 11,
+                        fontWeight: 700,
+                        borderRadius: 10,
+                        padding: '5px 10px',
+                        background: state.activeOrder.returned ? '#F7E1D9' : undefined,
+                        color: state.activeOrder.returned ? '#8E3920' : '#201915',
+                      }}
+                    >
+                      {getOrderStatusLabel(state.activeOrder)}
+                    </span>
+                  </div>
+
+                  {/* Step progress bar */}
+                  {!state.activeOrder.returned && (
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(4, 1fr)', gap: 5 }}>
+                      {[1, 2, 3, 4].map((s) => (
+                        <div
+                          key={s}
+                          style={{
+                            height: 4,
+                            borderRadius: 2,
+                            background: s <= (state.activeOrder?.step ?? 1) ? '#261D19' : '#E5D8CC',
+                          }}
+                        />
+                      ))}
+                    </div>
+                  )}
+
+                  {/* Items inside current order */}
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {currentOrderItems.map((item, idx) => (
+                      <div
+                        key={`${item.productId}-${item.size}-${idx}`}
+                        style={{
+                          display: 'flex',
+                          alignItems: 'center',
+                          gap: 12,
+                          paddingTop: idx > 0 ? 10 : 0,
+                          borderTop: idx > 0 ? '1px solid #ECE2D8' : 'none',
+                        }}
+                      >
+                        <img
+                          src={item.img}
+                          alt={item.productName}
+                          style={{ width: 52, height: 64, borderRadius: 12, objectFit: 'cover', flexShrink: 0 }}
+                        />
+                        <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                          <div style={{ fontSize: 14, fontWeight: 700 }}>{item.productName}</div>
+                          <div style={{ fontSize: 12, color: '#6F6158' }}>
+                            {item.store} · Size {item.size} · Qty {item.qty}
+                          </div>
+                        </div>
+                        <div style={{ fontSize: 14, fontWeight: 700, flexShrink: 0 }}>
+                          ₹{(item.price * item.qty).toLocaleString('en-IN')}
+                        </div>
+                      </div>
+                    ))}
+                  </div>
+
+                  {state.activeOrder.statusNote && (
+                    <div style={{ fontSize: 12, color: '#8C5B42', background: '#F6ECE2', padding: '8px 10px', borderRadius: 10 }}>
+                      {state.activeOrder.statusNote}
+                    </div>
+                  )}
+
+                  <div
+                    style={{
+                      display: 'flex',
+                      justifyContent: 'space-between',
+                      alignItems: 'center',
+                      paddingTop: 10,
+                      borderTop: '1px solid #ECE2D8',
+                    }}
+                  >
+                    <div style={{ fontSize: 13, color: '#6F6158' }}>
+                      Total paid: <strong style={{ color: '#201915' }}>₹{state.activeOrder.total.toLocaleString('en-IN')}</strong>
+                    </div>
+                    <button
+                      type="button"
+                      onClick={() => navigate('order')}
+                      className="shine v-btn-dark"
+                      style={{ minHeight: 38, padding: '0 16px', borderRadius: 19, fontSize: 12.5, fontWeight: 600 }}
+                    >
+                      Track order
+                    </button>
+                  </div>
+                </section>
+              ) : (
+                <section className="v-card" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 10 }}>
+                  <div style={{ fontSize: 14, fontWeight: 600 }}>No active delivery right now</div>
+                  <div style={{ fontSize: 12.5, color: '#6F6158' }}>
+                    {cartCount > 0
+                      ? `You have ${cartCount} item(s) ready in your bag.`
+                      : 'Order from local stores with 60–90 min Try-at-Door delivery.'}
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: cartCount > 0 ? '1fr 1fr' : '1fr', gap: 8 }}>
+                    {cartCount > 0 && (
+                      <button
+                        type="button"
+                        onClick={() => navigate('checkout')}
+                        className="shine v-btn-dark"
+                        style={{ minHeight: 42, borderRadius: 21, fontSize: 13, fontWeight: 600 }}
+                      >
+                        Checkout Bag ({cartCount})
+                      </button>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => navigate('shop')}
+                      className={cartCount > 0 ? 'v-btn-champagne' : 'shine v-btn-dark'}
+                      style={{ minHeight: 42, borderRadius: 21, fontSize: 13, fontWeight: 600 }}
+                    >
+                      Browse Store
+                    </button>
+                  </div>
+                </section>
+              )}
+            </div>
+
+            {/* 2. What You Have Ordered (Past Orders) */}
+            <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <div
+                style={{
+                  paddingLeft: 6,
+                  fontSize: 11,
+                  fontWeight: 700,
+                  letterSpacing: '0.09em',
+                  textTransform: 'uppercase',
+                  color: '#7A685D',
+                }}
+              >
+                Previously Ordered ({pastOrders.length})
+              </div>
+
+              {pastOrders.map((ord) => {
+                const items = resolveOrderItems(ord);
+                return (
+                  <section key={ord.id} className="v-card-soft" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 11 }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <div>
+                        <div style={{ fontSize: 14, fontWeight: 700 }}>{ord.id}</div>
+                        <div style={{ fontSize: 11.5, color: '#6F6158' }}>
+                          {ord.placedAt ?? 'Earlier'} · Total ₹{ord.total.toLocaleString('en-IN')}
+                        </div>
+                      </div>
+                      <span
+                        className="v-btn-champagne"
+                        style={{ fontSize: 10.5, fontWeight: 700, borderRadius: 10, padding: '4px 9px' }}
+                      >
+                        {getOrderStatusLabel(ord)}
+                      </span>
+                    </div>
+
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                      {items.map((item, idx) => (
+                        <div
+                          key={`${ord.id}-${item.productId}-${item.size}-${idx}`}
+                          style={{
+                            display: 'flex',
+                            alignItems: 'center',
+                            gap: 11,
+                            paddingTop: idx > 0 ? 10 : 0,
+                            borderTop: idx > 0 ? '1px solid #ECE2D8' : 'none',
+                          }}
+                        >
+                          <img
+                            src={item.img}
+                            alt={item.productName}
+                            style={{ width: 48, height: 58, borderRadius: 11, objectFit: 'cover', flexShrink: 0 }}
+                          />
+                          <div style={{ flex: 1, minWidth: 0, display: 'flex', flexDirection: 'column', gap: 2 }}>
+                            <div style={{ fontSize: 13.5, fontWeight: 600 }}>{item.productName}</div>
+                            <div style={{ fontSize: 11.5, color: '#6F6158' }}>
+                              Size {item.size} · Qty {item.qty} · ₹{item.price.toLocaleString('en-IN')}
+                            </div>
+                          </div>
+                          <div style={{ display: 'flex', gap: 6, flexShrink: 0 }}>
+                            <button
+                              type="button"
+                              onClick={() => openProduct(item.productId, item.size, 'product', 'profile')}
+                              style={{
+                                border: 'none',
+                                background: '#EFE7E0',
+                                color: '#201915',
+                                borderRadius: 12,
+                                padding: '6px 10px',
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                              }}
+                            >
+                              View
+                            </button>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                addToCart(item.productId, item.size);
+                                showToast(`Added ${item.productName} (${item.size}) to bag`);
+                              }}
+                              className="v-btn-dark"
+                              style={{
+                                border: 'none',
+                                borderRadius: 12,
+                                padding: '6px 10px',
+                                fontSize: 11.5,
+                                fontWeight: 600,
+                              }}
+                            >
+                              Reorder
+                            </button>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  </section>
+                );
+              })}
+            </div>
+
+            {/* 3. Delivery Address */}
+            <section className="v-card-soft" style={{ padding: 16, display: 'flex', flexDirection: 'column', gap: 8 }}>
+              <h2 style={{ margin: 0, fontSize: 15, fontWeight: 700 }}>Delivery address</h2>
               <textarea
                 rows={2}
                 value={state.profile.address}
@@ -1196,73 +1472,16 @@ export const FitProfileScreen: React.FC = () => {
                 placeholder="Enter your delivery address"
                 style={{
                   width: '100%',
-                  borderRadius: 14,
+                  borderRadius: 12,
                   border: 'none',
                   background: '#EFE7E0',
-                  padding: '10px 14px',
-                  fontSize: 13.5,
+                  padding: '9px 12px',
+                  fontSize: 13,
                   color: '#201915',
                   fontFamily: 'inherit',
                   resize: 'none',
                 }}
               />
-              <div style={{ fontSize: 11.5, color: '#6F6158' }}>
-                Used for 60–90 min local courier delivery &amp; doorstep fit swaps.
-              </div>
-            </section>
-
-            <section className="v-card-soft" style={{ padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
-              <h2 style={{ margin: 0, fontSize: 16, fontWeight: 700 }}>Orders &amp; closet shortcuts</h2>
-
-              {state.activeOrder ? (
-                <button
-                  type="button"
-                  onClick={() => navigate('order')}
-                  className="shine v-btn-dark"
-                  style={{ minHeight: 48, borderRadius: 24, fontSize: 14, fontWeight: 600 }}
-                >
-                  Track active order ({state.activeOrder.id})
-                </button>
-              ) : (
-                <div style={{ fontSize: 13, color: '#6F6158' }}>
-                  No active delivery right now. {cartCount > 0 ? `${cartCount} item(s) waiting in your bag.` : 'Your bag is empty.'}
-                </div>
-              )}
-
-              <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 8, marginTop: 4 }}>
-                <button
-                  type="button"
-                  onClick={() => navigate('checkout')}
-                  className="v-btn-champagne"
-                  style={{ minHeight: 44, borderRadius: 20, fontSize: 13, fontWeight: 600 }}
-                >
-                  Shopping Bag ({cartCount})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('shop')}
-                  className="v-btn-champagne"
-                  style={{ minHeight: 44, borderRadius: 20, fontSize: 13, fontWeight: 600 }}
-                >
-                  Shop Nearby ({state.likedProductIds.length} liked)
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('wardrobe')}
-                  className="v-btn-champagne"
-                  style={{ minHeight: 44, borderRadius: 20, fontSize: 13, fontWeight: 600 }}
-                >
-                  Wardrobe ({state.wardrobe.length})
-                </button>
-                <button
-                  type="button"
-                  onClick={() => navigate('planner')}
-                  className="v-btn-champagne"
-                  style={{ minHeight: 44, borderRadius: 20, fontSize: 13, fontWeight: 600 }}
-                >
-                  Outfit Calendar
-                </button>
-              </div>
             </section>
           </div>
         )}

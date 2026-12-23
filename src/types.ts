@@ -158,6 +158,16 @@ export interface CartItem {
 
 export type PaymentMethod = 'upi' | 'card' | 'cod';
 
+export interface OrderLineItem {
+  productId: string;
+  productName: string;
+  store: string;
+  size: string;
+  qty: number;
+  price: number;
+  img: string;
+}
+
 export interface ActiveOrder {
   id: string;
   productId: string;
@@ -174,6 +184,8 @@ export interface ActiveOrder {
   step: 1 | 2 | 3 | 4; // 1: Placed, 2: Packed, 3: Rider on the way, 4: Arrived / Try at your door
   etaMinutes: number;
   distanceKm: number;
+  placedAt?: string;
+  items?: OrderLineItem[];
   feedback?: 'Tight' | 'Perfect' | 'Loose';
   statusNote?: string;
   returned?: boolean;
